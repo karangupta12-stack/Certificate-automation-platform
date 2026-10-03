@@ -1,26 +1,134 @@
 import re
+import json
+import logging
+import time
+from datetime import datetime
 from urllib import request
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_POST
 from .models import Recipient, EmailCampaign, EmailLog
+from .models import ScheduledCampaign
+from .services.scheduler import (
+    cancel_scheduled_campaign,
+    deserialize_payload,
+    schedule_campaign,
+)
 import pandas as pd
 import threading
-import time
 import uuid
 import csv
 from django.core.files.storage import default_storage
 from PIL import Image, ImageDraw, ImageFont, ImageColor
 import io, base64
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 import traceback
 from django.core.mail.backends.smtp import EmailBackend
 from .models import MailSettings
 import concurrent.futures
 import zipfile
 from django.db import connection as db_conn
+
+
+logger = logging.getLogger(__name__)
+
+
+def _timing_timestamp():
+    return timezone.now().isoformat()
+
+
+def _log_email_timing(event, campaign_id, **fields):
+    details = ' '.join(
+        f'{key}={value}' for key, value in {
+            'campaign': campaign_id,
+            'timestamp': _timing_timestamp(),
+            **fields,
+        }.items()
+    )
+    logger.info(
+        '[EMAIL_TIMING] event=%s %s',
+        event,
+        details,
+        extra={
+            'timing_event': event,
+            'campaign_id': campaign_id,
+            'timing_timestamp': _timing_timestamp(),
+            **fields,
+        },
+    )
+
+
+def _log_schedule_timing(event, scheduled_campaign_id, **fields):
+    details = ' '.join(
+        f'{key}={value}' for key, value in {
+            'scheduled_campaign': scheduled_campaign_id,
+            'timestamp': _timing_timestamp(),
+            **fields,
+        }.items()
+    )
+    logger.info(
+        '[SCHEDULE_TIMING] event=%s %s',
+        event,
+        details,
+        extra={
+            'timing_event': event,
+            'scheduled_campaign_id': scheduled_campaign_id,
+            'timing_timestamp': _timing_timestamp(),
+            **fields,
+        },
+    )
+
+
+TRANSPARENT_GIF = base64.b64decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==')
+
+
+def inject_tracking_pixel(content, tracking_token):
+    base_url = getattr(settings, 'EMAIL_TRACKING_BASE_URL', '').strip()
+    if not base_url:
+        return content
+
+    tracking_url = f"{base_url.rstrip('/')}/track/email-open/{tracking_token}/"
+    pixel = (
+        f'<img src="{tracking_url}" width="1" height="1" alt="" '
+        'style="display:block;width:1px;height:1px;border:0;" />'
+    )
+    return f'{content}{pixel}'
+
+
+@require_GET
+def track_email_open(request, tracking_token):
+    try:
+        tracking_token = uuid.UUID(str(tracking_token))
+    except (TypeError, ValueError, AttributeError):
+        return HttpResponse(TRANSPARENT_GIF, content_type='image/gif')
+
+    with transaction.atomic():
+        email_log = (
+            EmailLog.objects.select_for_update()
+            .filter(tracking_token=tracking_token, status='Sent')
+            .first()
+        )
+        if email_log:
+            now = timezone.now()
+            update_fields = ['last_opened_at', 'open_count']
+            email_log.last_opened_at = now
+            email_log.open_count = F('open_count') + 1
+            if not email_log.opened:
+                email_log.opened = True
+                update_fields.append('opened')
+            if email_log.opened_at is None:
+                email_log.opened_at = now
+                update_fields.append('opened_at')
+            email_log.save(update_fields=update_fields)
+
+    return HttpResponse(TRANSPARENT_GIF, content_type='image/gif')
 
 
 # --- CERTIFICATE GENERATION ---
@@ -65,7 +173,16 @@ def generate_certificate(template_bytes, student_name, x, y, font_size, color_he
 
 def process_email_batch(batch, subject, final_content, attachments, cert_data, mail_settings, campaign):
     from django.db import connection as db_conn
-    
+
+    batch_start_monotonic = time.perf_counter()
+    _log_email_timing(
+        'batch_start',
+        campaign.id,
+        batch_size=len(batch),
+        attachment_count=len(attachments),
+        has_certificate=bool(cert_data),
+    )
+
     custom_backend = EmailBackend(
         host=mail_settings.email_host,
         port=mail_settings.email_port,
@@ -74,7 +191,16 @@ def process_email_batch(batch, subject, final_content, attachments, cert_data, m
         use_tls=mail_settings.use_tls,
         fail_silently=False
     )
+    smtp_open_start = time.perf_counter()
+    _log_email_timing('smtp_open_start', campaign.id, batch_size=len(batch))
     custom_backend.open()
+    smtp_open_duration = time.perf_counter() - smtp_open_start
+    _log_email_timing(
+        'smtp_open_success',
+        campaign.id,
+        batch_size=len(batch),
+        smtp_open_duration_ms=round(smtp_open_duration * 1000, 2),
+    )
     
     success_count = 0
     failed_count = 0
@@ -84,6 +210,8 @@ def process_email_batch(batch, subject, final_content, attachments, cert_data, m
         content = final_content
         status = 'Failed'
         error_msg = ''
+        tracking_token = uuid.uuid4()
+        send_start = None
         
         try:
             r_name = str(recipient.name).strip() if recipient.name else ''
@@ -100,6 +228,7 @@ def process_email_batch(batch, subject, final_content, attachments, cert_data, m
             
             r_mobile = str(recipient.mobile).strip() if recipient.mobile else ''
             content = content.replace('{{mobile}}', r_mobile).replace('@Mobile', r_mobile).replace('@mobile', r_mobile)
+            content = inject_tracking_pixel(content, tracking_token)
 
             plain_text = re.sub(r'<[^>]+>', '', content)
             msg = EmailMultiAlternatives(
@@ -120,13 +249,38 @@ def process_email_batch(batch, subject, final_content, attachments, cert_data, m
                     filename = f"Certificate_{r_name.replace(' ', '_')}.pdf"
                     msg.attach(filename, cert_pdf_bytes, 'application/pdf')
 
+            send_start = time.perf_counter()
+            _log_email_timing(
+                'send_start',
+                campaign.id,
+                recipient_id=recipient.id,
+                has_attachment=bool(attachments),
+                has_certificate=bool(cert_data),
+            )
             msg.send()
+            send_duration = time.perf_counter() - send_start
+            _log_email_timing(
+                'send_success',
+                campaign.id,
+                recipient_id=recipient.id,
+                smtp_send_duration_ms=round(send_duration * 1000, 2),
+            )
             status = 'Sent'
             success_count += 1
         
         except Exception as e:
             error_msg = str(e)
             failed_count += 1
+            _log_email_timing(
+                'send_failed',
+                campaign.id,
+                recipient_id=recipient.id,
+                smtp_send_duration_ms=(
+                    round((time.perf_counter() - send_start) * 1000, 2)
+                    if send_start is not None else None
+                ),
+                error_type=type(e).__name__,
+            )
             print(f"Failed: {recipient.email} - {e}")
 
         logs_to_save.append(EmailLog(
@@ -134,13 +288,23 @@ def process_email_batch(batch, subject, final_content, attachments, cert_data, m
             recipient_name=recipient.name, 
             recipient_email=recipient.email, 
             status=status, 
-            error_message=error_msg
+            error_message=error_msg,
+            opened=False,
+            tracking_token=tracking_token,
         ))
 
     custom_backend.close()
     
     # ✅ Batch complete hone pe turant DB save karo
     EmailLog.objects.bulk_create(logs_to_save)
+    email_log_created_at = _timing_timestamp()
+    for recipient in batch:
+        _log_email_timing(
+            'email_log_created',
+            campaign.id,
+            recipient_id=recipient.id,
+            email_log_created_at=email_log_created_at,
+        )
     
     # ✅ Thread ka DB connection free karo
     try:
@@ -148,12 +312,28 @@ def process_email_batch(batch, subject, final_content, attachments, cert_data, m
     except:
         pass
     
+    _log_email_timing(
+        'batch_complete',
+        campaign.id,
+        batch_size=len(batch),
+        success_count=success_count,
+        failed_count=failed_count,
+        batch_duration_ms=round((time.perf_counter() - batch_start_monotonic) * 1000, 2),
+    )
     return success_count, failed_count
 
 # ---------------------------------------------------------
 # MAIN TASK: Ye function Multi-Threading chalu karega
 # ---------------------------------------------------------
 def send_bulk_emails_task(subject, body, recipients, campaign_id, attachments=[], cert_data=None):
+    task_start_monotonic = time.perf_counter()
+    _log_email_timing(
+        'task_start',
+        campaign_id,
+        recipient_count=len(recipients),
+        attachment_count=len(attachments),
+        has_certificate=bool(cert_data),
+    )
     try:
         campaign = EmailCampaign.objects.get(id=campaign_id)
         BATCH_SIZE = 10  # Ek chunk mein 20 emails
@@ -161,7 +341,7 @@ def send_bulk_emails_task(subject, body, recipients, campaign_id, attachments=[]
         mail_settings = MailSettings.objects.first()
         if not mail_settings or not mail_settings.email_user:
             print("ERROR: Settings page par email configure nahi hai!")
-            return
+            return False
 
         unique_id = str(uuid.uuid4()).split('-')[0]
         clean_body = body.replace("<p>", "<div style='margin:0; padding:0; line-height:1.2;'>").replace("</p>", "</div>")
@@ -200,30 +380,218 @@ def send_bulk_emails_task(subject, body, recipients, campaign_id, attachments=[]
         campaign.success_count = total_sent
         campaign.failed_count = total_failed
         campaign.save()
+        _log_email_timing(
+            'task_complete',
+            campaign_id,
+            success_count=total_sent,
+            failed_count=total_failed,
+            total_duration_ms=round((time.perf_counter() - task_start_monotonic) * 1000, 2),
+        )
+        return True
 
     except Exception as e:
         import traceback
         print(f"CRITICAL ERROR: {e}")
         traceback.print_exc()
+        _log_email_timing(
+            'task_failed',
+            campaign_id,
+            error_type=type(e).__name__,
+            total_duration_ms=round((time.perf_counter() - task_start_monotonic) * 1000, 2),
+        )
+        return False
+
+
+def execute_scheduled_campaign(scheduled_campaign_id):
+    job_started_at = timezone.now()
+    job_start_monotonic = time.perf_counter()
+    _log_schedule_timing('job_started', scheduled_campaign_id)
+    try:
+        with transaction.atomic():
+            scheduled_campaign = ScheduledCampaign.objects.select_for_update().select_related('campaign').get(
+                pk=scheduled_campaign_id
+            )
+            if scheduled_campaign.status != ScheduledCampaign.Status.SCHEDULED:
+                _log_schedule_timing(
+                    'job_skipped',
+                    scheduled_campaign_id,
+                    status=scheduled_campaign.status,
+                )
+                return False
+            scheduled_campaign.status = ScheduledCampaign.Status.SENDING
+            scheduled_campaign.save(update_fields=['status', 'updated_at'])
+            _log_schedule_timing(
+                'execution_started',
+                scheduled_campaign_id,
+                scheduled_at=scheduled_campaign.scheduled_at.isoformat(),
+                scheduler_delay_ms=round(
+                    (job_started_at - scheduled_campaign.scheduled_at).total_seconds() * 1000,
+                    2,
+                ),
+            )
+
+        recipient_ids, attachments, cert_data = deserialize_payload(scheduled_campaign.payload)
+        recipients = list(Recipient.objects.filter(id__in=recipient_ids))
+        if len(recipients) != len(set(recipient_ids)):
+            raise ValueError('One or more scheduled recipients no longer exist.')
+        if not send_bulk_emails_task(
+            scheduled_campaign.campaign.subject,
+            scheduled_campaign.campaign.body,
+            recipients,
+            scheduled_campaign.campaign_id,
+            attachments,
+            cert_data,
+        ):
+            raise RuntimeError('Campaign sending failed.')
+    except Exception as exc:
+        _log_schedule_timing(
+            'execution_failed',
+            scheduled_campaign_id,
+            error_type=type(exc).__name__,
+            total_execution_time_ms=round(
+                (time.perf_counter() - job_start_monotonic) * 1000,
+                2,
+            ),
+        )
+        ScheduledCampaign.objects.filter(pk=scheduled_campaign_id).update(
+            status=ScheduledCampaign.Status.FAILED,
+            error_message=str(exc)[:1000],
+            updated_at=timezone.now(),
+        )
+        return False
+
+    now = timezone.now()
+    ScheduledCampaign.objects.filter(pk=scheduled_campaign_id).update(
+        status=ScheduledCampaign.Status.SENT,
+        sent_at=now,
+        updated_at=now,
+    )
+    _log_schedule_timing(
+        'execution_complete',
+        scheduled_campaign_id,
+        sent_at=now.isoformat(),
+        total_execution_time_ms=round(
+            (time.perf_counter() - job_start_monotonic) * 1000,
+            2,
+        ),
+    )
+    return True
 
 # --- MAIN VIEWS ---
 def landing(request):
     return render(request, 'landing.html')
 
 
+def _request_data(request):
+    if request.content_type == 'application/json':
+        try:
+            return json.loads(request.body or '{}')
+        except json.JSONDecodeError:
+            return {}
+    return request.POST
+
+
+@require_GET
+def scheduled_campaigns(request):
+    campaigns = ScheduledCampaign.objects.select_related('campaign').order_by('scheduled_at')
+    if 'text/html' in request.headers.get('Accept', ''):
+        return render(request, 'scheduled_campaigns.html', {'scheduled_campaigns': campaigns})
+
+    response_data = {
+        'scheduled_campaigns': [
+            {
+                'id': scheduled.id,
+                'campaign_id': scheduled.campaign_id,
+                'subject': scheduled.campaign.subject,
+                'scheduled_at': scheduled.scheduled_at.isoformat(),
+                'status': scheduled.status,
+                'created_at': scheduled.created_at.isoformat(),
+                'sent_at': scheduled.sent_at.isoformat() if scheduled.sent_at else None,
+                'error_message': scheduled.error_message,
+            }
+            for scheduled in campaigns
+        ]
+    }
+    return JsonResponse(response_data)
+
+
+@require_POST
+def schedule_campaign_view(request, campaign_id):
+    data = _request_data(request)
+    try:
+        scheduled_at = datetime.fromisoformat(str(data.get('scheduled_at', '')).replace('Z', '+00:00'))
+        if hasattr(data, 'getlist'):
+            recipient_ids = data.getlist('recipient_ids')
+        else:
+            recipient_ids = data.get('recipient_ids', [])
+        if isinstance(recipient_ids, str):
+            recipient_ids = json.loads(recipient_ids)
+        if isinstance(recipient_ids, int):
+            recipient_ids = [recipient_ids]
+        raw_attachments = request.FILES.getlist('attachments')
+        attachment_data = [
+            {'name': attachment.name, 'content': attachment.read(), 'content_type': attachment.content_type}
+            for attachment in raw_attachments
+        ]
+        cert_file = request.FILES.get('cert_template')
+        cert_data = None
+        if cert_file:
+            cert_data = {
+                'template_bytes': cert_file.read(),
+                'x': data.get('cert_x', 960),
+                'y': data.get('cert_y', 540),
+                'font_size': data.get('cert_font_size', 60),
+                'color': data.get('cert_color', '#000000'),
+            }
+        campaign = get_object_or_404(EmailCampaign, pk=campaign_id)
+        scheduled = schedule_campaign(
+            campaign, scheduled_at, recipient_ids, attachment_data, cert_data
+        )
+    except (TypeError, ValueError, json.JSONDecodeError, ValidationError) as exc:
+        return JsonResponse({'success': False, 'error': str(exc)}, status=400)
+
+    return JsonResponse({
+        'success': True,
+        'scheduled_campaign_id': scheduled.id,
+        'scheduled_at': scheduled.scheduled_at.isoformat(),
+        'status': scheduled.status,
+    }, status=201)
+
+
+@require_POST
+def cancel_scheduled_campaign_view(request, scheduled_campaign_id):
+    scheduled = get_object_or_404(ScheduledCampaign, pk=scheduled_campaign_id)
+    try:
+        cancelled = cancel_scheduled_campaign(scheduled)
+    except ValidationError as exc:
+        return JsonResponse({'success': False, 'error': str(exc)}, status=400)
+    return JsonResponse({'success': True, 'id': cancelled.id, 'status': cancelled.status})
+
+
 def dashboard(request):
     total_contacts = Recipient.objects.count()
-    campaigns = EmailCampaign.objects.all().order_by('-sent_at')
+    campaigns = EmailCampaign.objects.annotate(
+        total_opened=Count(
+            'logs',
+            filter=Q(logs__status='Sent', logs__opened_at__isnull=False),
+        )
+    ).order_by('-sent_at')
     
     # Ye 2 lines missing thi dashboard mein
     total_sent = campaigns.aggregate(Sum('success_count'))['success_count__sum'] or 0
     total_failed = campaigns.aggregate(Sum('failed_count'))['failed_count__sum'] or 0
+    total_opened = sum(c.total_opened for c in campaigns)
+    total_not_opened = max(total_sent - total_opened, 0)
+    open_rate = round((total_opened / total_sent * 100) if total_sent else 0, 1)
 
     return render(request, 'dashboard.html', {
         'total_contacts': total_contacts, 
         'campaigns': campaigns,
         'total_sent': total_sent,
-        'total_failed': total_failed
+        'total_failed': total_failed,
+        'total_opened': total_opened,
+        'total_not_opened': total_not_opened,
+        'open_rate': open_rate,
     })
 
 def compose_email(request):
@@ -281,12 +649,27 @@ def compose_email(request):
             total_recipients=len(target_recipients)
         )
 
+        if request.POST.get('send_mode') == 'schedule':
+            return JsonResponse({'success': True, 'campaign_id': campaign.id})
+
+        _log_email_timing(
+            'send_now_requested',
+            campaign.id,
+            request_received_at=_timing_timestamp(),
+            client_send_clicked_at=request.POST.get('send_clicked_at') or None,
+            recipient_count=len(target_recipients),
+        )
         t = threading.Thread(
             target=send_bulk_emails_task,
             args=(subject, body, target_recipients, campaign.id, attachment_data, cert_data)
         )
         t.setDaemon(True)
         t.start()
+        _log_email_timing(
+            'send_thread_started',
+            campaign.id,
+            thread_name=t.name,
+        )
 
         msg = f"Campaign started for {len(target_recipients)} recipients"
         if cert_data:
@@ -493,28 +876,44 @@ def preview_certificate(request):
 
 
 def sent_mails(request):
-    campaigns = EmailCampaign.objects.all().order_by('-sent_at')
+    campaigns = EmailCampaign.objects.annotate(
+        total_opened=Count(
+            'logs',
+            filter=Q(logs__status='Sent', logs__opened_at__isnull=False),
+        )
+    ).order_by('-sent_at')
     
     total_campaigns = campaigns.count()
     total_sent = campaigns.aggregate(Sum('success_count'))['success_count__sum'] or 0
     total_failed = campaigns.aggregate(Sum('failed_count'))['failed_count__sum'] or 0
     total_recipients = campaigns.aggregate(Sum('total_recipients'))['total_recipients__sum'] or 0
+    total_opened = sum(c.total_opened for c in campaigns)
+    open_rate = round((total_opened / total_sent * 100) if total_sent else 0, 1)
 
     return render(request, 'sent_mails.html', {
         'campaigns': campaigns,
         'total_campaigns': total_campaigns,
         'total_sent': total_sent,
         'total_failed': total_failed,
-        'total_recipients': total_recipients
+        'total_recipients': total_recipients,
+        'total_opened': total_opened,
+        'open_rate': open_rate,
     })
 
 def analytics(request):
-    campaigns = EmailCampaign.objects.all().order_by('-sent_at')
+    campaigns = EmailCampaign.objects.annotate(
+        total_opened=Count(
+            'logs',
+            filter=Q(logs__status='Sent', logs__opened_at__isnull=False),
+        )
+    ).order_by('-sent_at')
     
     total_campaigns = campaigns.count()
     total_sent = campaigns.aggregate(Sum('success_count'))['success_count__sum'] or 0
     total_failed = campaigns.aggregate(Sum('failed_count'))['failed_count__sum'] or 0
-    
+    total_opened = sum(c.total_opened for c in campaigns)
+    total_not_opened = max(total_sent - total_opened, 0)
+    open_rate = round((total_opened / total_sent * 100) if total_sent else 0, 1)
     total_emails = total_sent + total_failed
     success_rate = round((total_sent / total_emails * 100) if total_emails > 0 else 0)
 
@@ -523,16 +922,21 @@ def analytics(request):
     chart_labels = [c.sent_at.strftime("%b %d") for c in recent_camps]
     chart_sent = [c.success_count for c in recent_camps]
     chart_failed = [c.failed_count for c in recent_camps]
+    chart_opened = [c.total_opened for c in recent_camps]
 
     return render(request, 'analytics.html', {
         'campaigns': campaigns,
         'total_campaigns': total_campaigns,
         'total_sent': total_sent,
         'total_failed': total_failed,
+        'total_opened': total_opened,
+        'total_not_opened': total_not_opened,
+        'open_rate': open_rate,
         'success_rate': success_rate,
         'chart_labels': chart_labels,
         'chart_sent': chart_sent,
-        'chart_failed': chart_failed
+        'chart_failed': chart_failed,
+        'chart_opened': chart_opened,
     })
 
 def settings_page(request):

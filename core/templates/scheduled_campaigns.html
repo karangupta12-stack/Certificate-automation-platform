@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% load tz %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-header-title">Scheduled Campaigns</h1>
+        <p class="page-header-sub">Review and manage campaigns scheduled for future delivery.</p>
+    </div>
+    <a href="{% url 'compose_email' %}" class="btn btn-primary" data-turbo="false">
+        <i class="bi bi-plus-lg me-1"></i> New Campaign
+    </a>
+</div>
+
+<div id="scheduledFlash" class="alert alert-success alert-dismissible fade show border-0 shadow-sm d-none" style="border-radius: 12px; background: white; border-left: 4px solid var(--success) !important;" role="alert">
+    <span id="scheduledFlashText"></span>
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+        <table class="table mb-0 scheduled-table">
+            <thead>
+                <tr>
+                    <th>Campaign Subject</th>
+                    <th>Scheduled Date</th>
+                    <th>Scheduled Time</th>
+                    <th>Status</th>
+                    <th>Created Date</th>
+                    <th>Sent Time</th>
+                    <th>Error</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for scheduled in scheduled_campaigns %}
+                <tr>
+                    <td class="scheduled-subject"><strong>{{ scheduled.campaign.subject }}</strong></td>
+                    <td>{% if scheduled.scheduled_at %}{{ scheduled.scheduled_at|localtime|date:"M d, Y" }}{% else %}&mdash;{% endif %}</td>
+                    <td>{% if scheduled.scheduled_at %}{{ scheduled.scheduled_at|localtime|date:"h:i A" }}{% else %}&mdash;{% endif %}</td>
+                    <td><span class="status-pill {{ scheduled.status }}">{{ scheduled.status|title }}</span></td>
+                    <td>{% if scheduled.created_at %}{{ scheduled.created_at|localtime|date:"M d, Y" }}{% else %}&mdash;{% endif %}</td>
+                    <td>{% if scheduled.sent_at %}{{ scheduled.sent_at|localtime|date:"M d, Y h:i A" }}{% else %}&mdash;{% endif %}</td>
+                    <td class="scheduled-error">{% if scheduled.error_message %}{{ scheduled.error_message }}{% else %}&mdash;{% endif %}</td>
+                    <td class="text-end">
+                        {% if scheduled.status == 'scheduled' %}
+                        <form method="post" action="{% url 'cancel_scheduled_campaign' scheduled.id %}" class="cancel-schedule-form">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-x-circle me-1"></i> Cancel
+                            </button>
+                        </form>
+                        {% else %}&mdash;{% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center py-5 text-muted">No scheduled campaigns yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+    .status-pill.scheduled { background: #e0e7ff; color: #3730a3; }
+    .status-pill.sending { background: #fef3c7; color: #92400e; }
+    .status-pill.sent { background: #dcfce3; color: #166534; }
+    .status-pill.failed { background: #fee2e2; color: #991b1b; }
+    .status-pill.cancelled { background: #e2e8f0; color: #475569; }
+    .scheduled-subject { min-width: 220px; white-space: normal !important; }
+    .scheduled-error { max-width: 220px; white-space: normal !important; overflow-wrap: anywhere; }
+    .cancel-schedule-form { display: inline-block; }
+
+    @media (max-width: 767.98px) {
+        .scheduled-table { min-width: 860px !important; }
+        .cancel-schedule-form .btn { padding-left: 10px; padding-right: 10px; }
+    }
+</style>
+
+<script>
+    (function () {
+        var flashMessage = sessionStorage.getItem('scheduledCampaignFlash');
+        if (flashMessage) {
+            sessionStorage.removeItem('scheduledCampaignFlash');
+            var flash = document.getElementById('scheduledFlash');
+            document.getElementById('scheduledFlashText').textContent = flashMessage;
+            flash.classList.remove('d-none');
+        }
+    }());
+
+    document.querySelectorAll('.cancel-schedule-form').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            if (!window.confirm('Are you sure you want to cancel this scheduled campaign?')) return;
+            var button = form.querySelector('button');
+            button.disabled = true;
+            button.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Cancelling...';
+            fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                headers: {'X-Requested-With': 'XMLHttpRequest'}
+            }).then(function (response) {
+                return response.json().then(function (data) {
+                    if (!response.ok || !data.success) throw new Error(data.error || 'Unable to cancel campaign.');
+                    sessionStorage.setItem('scheduledCampaignFlash', 'Scheduled campaign cancelled successfully.');
+                    window.location.reload();
+                });
+            }).catch(function (error) {
+                button.disabled = false;
+                button.innerHTML = '<i class="bi bi-x-circle me-1"></i> Cancel';
+                window.alert(error.message);
+            });
+        });
+    });
+</script>
+{% endblock %}

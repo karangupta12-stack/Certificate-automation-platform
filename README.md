@@ -122,9 +122,29 @@ DB_HOST=localhost
 
 EMAIL_USER=your_email@gmail.com
 EMAIL_PASSWORD=your_gmail_app_password
+
+# Public base URL used for email open tracking (optional for local development)
+EMAIL_TRACKING_BASE_URL=https://your-domain.example
 ```
 
 For Gmail, use an app password instead of your normal account password.
+When `EMAIL_TRACKING_BASE_URL` is configured, outgoing HTML emails include a unique
+tracking pixel at `/track/email-open/<tracking-token>/`. Leave it unset locally to
+send emails without tracking.
+
+## Scheduled Campaign Worker
+
+Scheduled campaigns use a database-backed APScheduler job store. Run the worker
+alongside Django so scheduled jobs are registered, recovered after restarts, and
+executed:
+
+```bash
+python manage.py run_scheduler
+```
+
+The worker must run as a separate long-lived process in each deployment. Scheduling
+endpoints create durable database records immediately; the worker reconciles any
+missing APScheduler jobs on startup and periodically while running.
 
 ### 5. Prepare the Database
 

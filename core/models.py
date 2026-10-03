@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 
 class Recipient(models.Model):
@@ -34,6 +36,11 @@ class EmailLog(models.Model):
     status = models.CharField(max_length=20, choices=[('Sent', 'Sent'), ('Failed', 'Failed')])
     error_message = models.TextField(blank=True, null=True)
     timestamp = models.DateTimeField(auto_now_add=True)
+    opened = models.BooleanField(default=False)
+    tracking_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    opened_at = models.DateTimeField(null=True, blank=True)
+    last_opened_at = models.DateTimeField(null=True, blank=True)
+    open_count = models.PositiveIntegerField(default=0)
     
 class MailSettings(models.Model):
     email_host = models.CharField(max_length=255, default='smtp.gmail.com')
@@ -44,3 +51,34 @@ class MailSettings(models.Model):
     
     def __str__(self):
         return self.email_user
+
+
+class ScheduledCampaign(models.Model):
+    class Status(models.TextChoices):
+        SCHEDULED = 'scheduled', 'Scheduled'
+        SENDING = 'sending', 'Sending'
+        SENT = 'sent', 'Sent'
+        FAILED = 'failed', 'Failed'
+        CANCELLED = 'cancelled', 'Cancelled'
+
+    campaign = models.ForeignKey(EmailCampaign, on_delete=models.CASCADE, related_name='scheduled_campaigns')
+    scheduled_at = models.DateTimeField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.SCHEDULED)
+    job_id = models.CharField(max_length=255, unique=True, blank=True)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    error_message = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['campaign'],
+                condition=models.Q(status='scheduled'),
+                name='one_active_schedule_per_campaign',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.campaign.subject} ({self.status})'

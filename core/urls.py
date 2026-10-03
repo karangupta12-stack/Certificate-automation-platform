@@ -4,9 +4,13 @@ from . import views
 
 urlpatterns = [
     path('', views.landing, name='landing'),
+    path('track/email-open/<str:tracking_token>/', views.track_email_open, name='track_email_open'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('upload/', views.upload_excel, name='upload_excel'),
     path('compose/', views.compose_email, name='compose_email'),
+    path('campaign/<int:campaign_id>/schedule/', views.schedule_campaign_view, name='schedule_campaign'),
+    path('campaign/<int:scheduled_campaign_id>/cancel/', views.cancel_scheduled_campaign_view, name='cancel_scheduled_campaign'),
+    path('campaigns/scheduled/', views.scheduled_campaigns, name='scheduled_campaigns'),
     path('export/<int:campaign_id>/', views.export_report, name='export_report'),
     
     # --- NEW URLs ---

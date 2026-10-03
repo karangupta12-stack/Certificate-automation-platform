@@ -25,6 +25,21 @@
 </div>
 
 <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="kpi"><div class="kpi-icon green"><i class="bi bi-send-check-fill"></i></div><div class="kpi-val">{{ total_sent }}</div><div class="kpi-lbl">Total Sent</div></div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="kpi"><div class="kpi-icon blue"><i class="bi bi-envelope-open-fill"></i></div><div class="kpi-val">{{ total_opened }}</div><div class="kpi-lbl">Total Opened</div></div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="kpi"><div class="kpi-icon red"><i class="bi bi-envelope-slash-fill"></i></div><div class="kpi-val">{{ total_not_opened }}</div><div class="kpi-lbl">Not Opened</div></div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="kpi"><div class="kpi-icon purple"><i class="bi bi-bar-chart-fill"></i></div><div class="kpi-val">{{ open_rate }}%</div><div class="kpi-lbl">Open Rate</div></div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
     <div class="col-lg-8">
         <div class="card h-100">
             <div class="card-header">Emails Sent Over Time</div>
@@ -63,6 +78,8 @@
                     <th>Date</th>
                     <th>Total</th>
                     <th>Sent</th>
+                    <th>Opened</th>
+                    <th>Open Rate</th>
                     <th>Failed</th>
                     <th style="width:200px;">Success Rate</th>
                 </tr>
@@ -74,6 +91,13 @@
                     <td style="font-size:12.5px;color:var(--text-muted);">{{ c.sent_at|date:"M d, Y" }}</td>
                     <td>{{ c.total_recipients }}</td>
                     <td style="color:#16a34a;font-weight:600;">{{ c.success_count }}</td>
+                    <td style="color:#0ea5e9;font-weight:600;">{{ c.total_opened }}</td>
+                    <td style="font-weight:600;">
+                        {% if c.success_count %}
+                            {% widthratio c.total_opened c.success_count 100 as open_rate %}
+                            {{ open_rate }}%
+                        {% else %}0%{% endif %}
+                    </td>
                     <td style="color:var(--danger);font-weight:600;">{{ c.failed_count }}</td>
                     <td>
                         {% if c.total_recipients > 0 %}
@@ -88,7 +112,7 @@
                     </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="6" class="text-center" style="padding:48px;color:var(--text-muted);">No campaign data available yet.</td></tr>
+                <tr><td colspan="8" class="text-center" style="padding:48px;color:var(--text-muted);">No campaign data available yet.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -120,6 +144,9 @@
                 },{
                     label: 'Failed', data: [{% for v in chart_failed %}{{ v }}{% if not forloop.last %},{% endif %}{% endfor %}],
                     borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)', tension: 0.4, fill: true, pointBackgroundColor: '#ef4444'
+                },{
+                    label: 'Opened', data: [{% for v in chart_opened %}{{ v }}{% if not forloop.last %},{% endif %}{% endfor %}],
+                    borderColor: '#0ea5e9', backgroundColor: 'rgba(14,165,233,0.1)', tension: 0.4, fill: true, pointBackgroundColor: '#0ea5e9'
                 }]
             },
             options: { responsive: true, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }
