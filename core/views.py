@@ -21,7 +21,6 @@ from .services.scheduler import (
     deserialize_payload,
     schedule_campaign,
 )
-import pandas as pd
 import threading
 import uuid
 import csv
@@ -35,6 +34,7 @@ from .models import MailSettings
 import concurrent.futures
 import zipfile
 from django.db import connection as db_conn
+from .services.recipient_import import parse_recipient_upload
 
 
 logger = logging.getLogger(__name__)
@@ -689,53 +689,7 @@ def upload_excel(request):
         excel_file = request.FILES['excel_file']
 
         try:
-            df = pd.read_excel(excel_file)
-
-            # 1️⃣ Normalize column names
-            df.columns = df.columns.str.strip().str.lower()
-
-            # 2️⃣ Column mapping (Excel → Model)
-            COLUMN_MAP = {
-                'name': 'name',
-
-                'email': 'email',
-                'e-mail id': 'email',
-                'email id': 'email',
-
-                'college': 'college',
-                'course': 'college',
-
-                'year': 'year',
-
-                'mobile': 'mobile',
-                'mobile no': 'mobile',
-                'mobile number': 'mobile',
-
-                'event': 'event_name',
-                'event name': 'event_name'
-            }
-
-            df = df.rename(columns=COLUMN_MAP)
-
-            # 3️⃣ Safe value function (NO nan)
-            def safe(val):
-                if pd.isna(val):
-                    return ''
-                return str(val).strip()
-
-            objs = []
-            for _, row in df.iterrows():
-                objs.append(
-                    Recipient(
-                        name=safe(row.get('name')),
-                        email=safe(row.get('email')),
-                        college=safe(row.get('college')),
-                        year=safe(row.get('year')),
-                        mobile=safe(row.get('mobile')),
-                        event_name=safe(row.get('event_name')),
-                    )
-                )
-
+            objs = parse_recipient_upload(excel_file)
             Recipient.objects.bulk_create(objs)
 
             messages.success(request, f"Imported {len(objs)} contacts successfully.")
@@ -798,10 +752,14 @@ def edit_contact(request, id):
     return redirect('manage_contacts')
 
 
+@require_POST
 def delete_contact(request, id):
-    contact = get_object_or_404(Recipient, id=id)
-    contact.delete()
-    messages.success(request, "Contact deleted.")
+    contact = Recipient.objects.filter(pk=id).first()
+    if contact:
+        contact.delete()
+        messages.success(request, "Contact deleted.")
+    else:
+        messages.info(request, "That contact was already deleted.")
     return redirect('manage_contacts')
 
 

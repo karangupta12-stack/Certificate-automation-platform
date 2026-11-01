@@ -128,6 +128,15 @@ EMAIL_TRACKING_BASE_URL=https://your-domain.example
 ```
 
 For Gmail, use an app password instead of your normal account password.
+
+### Certificate Management Access Control
+
+Certificate Management is restricted to authenticated staff users. To access the
+feature, ensure your user account has `is_staff=True` (e.g., created via
+`manage.py createsuperuser`), log in at `/admin/login/`, and navigate to
+`/certificates/` or click **Certificates** in the sidebar. Unauthenticated or
+non-staff users are automatically redirected to the admin login page.
+
 When `EMAIL_TRACKING_BASE_URL` is configured, outgoing HTML emails include a unique
 tracking pixel at `/track/email-open/<tracking-token>/`. Leave it unset locally to
 send emails without tracking.

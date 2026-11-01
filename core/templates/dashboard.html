@@ -1,183 +1,396 @@
 {% extends 'base.html' %}
+
+{% block page_title %}Dashboard{% endblock %}
+
+{% block page_actions %}
+    <a href="#upload-box" class="button button-quiet dashboard-import-secondary">Import contacts</a>
+    <a href="{% url 'compose_email' %}" class="button button-primary">New email</a>
+{% endblock %}
+
 {% block content %}
-
 <style>
-    /* Dashboard specific styling */
-    .dash-title { font-size: 28px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; }
-    .dash-subtitle { font-size: 14px; color: var(--text-muted); }
-    
-    .card-custom {
-        background: white; border: 1px solid var(--border-color); border-radius: 16px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.02); padding: 24px;
-    }
-    
-    .kpi-box { display: flex; flex-direction: column; }
-    .kpi-icon-wrap {
-        width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 16px;
-    }
-    .kpi-number { font-size: 32px; font-weight: 700; color: var(--text-main); line-height: 1; margin-bottom: 8px; }
-    .kpi-label { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .dash-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+    .dash-greeting { margin: 0; background: linear-gradient(90deg, var(--text) 35%, var(--brand-text)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.025em; }
+    .dash-date { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
 
-    /* Icons Colors */
-    .icon-blue { background: #eef2ff; color: #4f46e5; }
-    .icon-purple { background: #f3e8ff; color: #9333ea; }
-    .icon-green { background: #dcfce3; color: #10b981; }
-    .icon-red { background: #fee2e2; color: #ef4444; }
+    .dash-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .dash-action {
+        display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px;
+        border: 1px solid var(--border); border-radius: 14px; background: var(--surface-grad); box-shadow: var(--hairline), var(--shadow-card);
+        color: var(--text); text-decoration: none; cursor: pointer; text-align: left; font: inherit;
+        transition: transform var(--t) var(--ease), border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), background-color var(--t) var(--ease);
+    }
+    .dash-action:hover {
+        transform: translateY(-2px); border-color: color-mix(in srgb, var(--brand) 40%, var(--border));
+        box-shadow: var(--hairline), var(--shadow-card-hover);
+    }
+    .dash-action:active { transform: translateY(0) scale(.99); }
+    .dash-action-ico {
+        display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center;
+        border-radius: 10px; background: var(--brand-grad); color: #fff; box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--brand) 70%, transparent);
+        transition: transform 300ms var(--ease);
+    }
+    .dash-action:hover .dash-action-ico { transform: rotate(-6deg) scale(1.08); }
+    .dash-action-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .dash-action-title { display: block; font-size: 13.5px; font-weight: 600; }
+    .dash-action-sub { display: block; margin-top: 1px; overflow: hidden; color: var(--text-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .dash-action-arrow { margin-left: auto; color: var(--text-3); transition: transform var(--t) var(--ease), color var(--t) var(--ease); }
+    .dash-action:hover .dash-action-arrow { transform: translateX(3px); color: var(--brand); }
 
-    /* Upload Box */
-    .upload-container { background: white; border: 1px solid var(--border-color); border-radius: 16px; padding: 24px; }
-    .upload-title { font-size: 15px; font-weight: 600; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
-    .custom-file-input { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 12px; font-size: 14px; width: 100%; color: var(--text-muted); }
-    .btn-upload { background: var(--primary-blue); color: white; border: none; padding: 10px 20px; border-radius: 8px; font-weight: 500; font-size: 14px; width: 100%; }
-    
-    /* Table Styling */
-    .table-container { background: white; border: 1px solid var(--border-color); border-radius: 16px; overflow: hidden; }
-    .table-header { padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); }
-    .table-header h5 { font-size: 16px; font-weight: 700; margin: 0; }
-    .table-header a { font-size: 13px; color: var(--primary-blue); text-decoration: none; font-weight: 500; }
-    
-    .table th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border-color); padding: 12px 24px; background: #f8fafc; }
-    .table td { padding: 16px 24px; vertical-align: middle; border-bottom: 1px solid var(--border-color); font-size: 14px; }
-    
-    /* Status Pills */
-    .pill { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
-    .pill-success { background: #dcfce3; color: #166534; }
-    .pill-warning { background: #fef3c7; color: #92400e; }
-    
-    .action-btn { background: white; border: 1px solid var(--border-color); color: var(--text-muted); padding: 6px 10px; border-radius: 6px; transition: 0.2s; }
-    .action-btn:hover { background: #f1f5f9; color: var(--text-main); }
-    .action-btn.delete:hover { background: #fee2e2; color: #ef4444; border-color: #fca5a5; }
+    .dash-stat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .dash-stat-ico { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 7px; background: var(--hover); color: var(--text-2); }
+    .dash-stat-ico svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .dash-stat-ico.ok { background: var(--ok-wash); color: var(--ok-text); }
+    .dash-stat-ico.err { background: var(--err-wash); color: var(--err-text); }
+    .dash-stat-ico.brand { background: var(--brand-wash); color: var(--brand-text); }
+
+    .dash-layout { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 1024px) { .dash-layout { grid-template-columns: minmax(0, 1fr) 300px; } }
+    @media (min-width: 640px) { .dash-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+    .dash-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--border-soft); }
+    .dash-chip {
+        display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px;
+        border: 1px solid var(--border); border-radius: 99px; background: transparent; color: var(--text-2);
+        font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+        transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+    }
+    .dash-chip:hover { background: var(--hover); color: var(--text); }
+    .dash-chip.is-active { border-color: var(--brand); background: var(--brand-wash); color: var(--brand-text); }
+    .dash-chip-n { min-width: 16px; padding: 0 5px; border-radius: 99px; background: var(--hover); color: var(--text-2); font-size: 11px; text-align: center; }
+    .dash-chip.is-active .dash-chip-n { background: var(--brand); color: var(--brand-on); }
+
+    .dash-row { cursor: pointer; }
+    .dash-row:focus-visible { outline-offset: -2px; }
+    .dash-row.is-hidden { display: none; }
+    .dash-empty-filter { padding: 28px 16px; color: var(--text-2); text-align: center; }
+
+    .dash-ring-wrap { display: flex; align-items: center; gap: 16px; }
+    .dash-ring { position: relative; width: 108px; height: 108px; flex: 0 0 108px; }
+    .dash-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .dash-ring circle { fill: none; stroke-width: 9; }
+    .dash-ring .track { stroke: var(--border-soft); }
+    .dash-ring .bad { stroke: var(--err); opacity: .85; }
+    .dash-ring .good { stroke: var(--ok); stroke-linecap: round; transition: stroke-dasharray 1.2s var(--ease); }
+    .dash-ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+    .dash-ring-pct { color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .dash-ring-cap { color: var(--text-3); font-size: 11px; }
+    .dash-legend { display: grid; gap: 8px; min-width: 0; font-size: 12.5px; }
+    .dash-legend div { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+    .dash-legend b { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
+    .dash-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    .dash-drop {
+        display: block; padding: 18px 14px; border: 1.5px dashed var(--border); border-radius: var(--r-md);
+        background: var(--sidebar); text-align: center; cursor: pointer;
+        transition: border-color var(--t) var(--ease), background-color var(--t) var(--ease), transform var(--t) var(--ease);
+    }
+    .dash-drop:hover { border-color: var(--text-3); }
+    .dash-drop.is-over { border-color: var(--brand); background: var(--brand-wash); transform: scale(1.01); }
+    .dash-drop-ico { display: inline-grid; width: 38px; height: 38px; margin-bottom: 8px; place-items: center; border-radius: 50%; background: var(--brand-wash); color: var(--brand-text); }
+    .dash-drop-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .dash-drop-title { display: block; color: var(--text); font-size: 13px; font-weight: 500; }
+    .dash-drop-sub { display: block; margin-top: 2px; color: var(--text-3); font-size: 12px; }
+    .dash-drop-file { display: none; margin-top: 8px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--ok-wash); color: var(--ok-text); font-size: 12px; font-weight: 500; word-break: break-all; }
+    .dash-drop.has-file .dash-drop-file { display: block; animation: mf-rise 220ms var(--ease) both; }
+    .dash-drop input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 </style>
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<section class="dash-hero" aria-label="Welcome">
     <div>
-        <h1 class="dash-title">Dashboard</h1>
-        <p class="dash-subtitle">Welcome back — here's what's happening with your campaigns</p>
+        <h1 class="dash-greeting"><span data-dash-greeting>Welcome back</span>, Karan</h1>
+        <p class="dash-date" data-dash-date></p>
     </div>
-    <a href="{% url 'manage_contacts' %}" class="btn bg-white border d-flex align-items-center gap-2" style="border-radius: 8px; font-size: 14px; font-weight: 500;">
-        <i class="bi bi-people"></i> Manage Contacts 
-        <span class="badge" style="background: var(--primary-blue); border-radius: 6px;">{{ total_contacts }}</span>
+</section>
+
+<nav class="dash-actions" aria-label="Quick actions">
+    <a href="{% url 'compose_email' %}" class="dash-action">
+        <span class="dash-action-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10"></path><path d="m14 17 6.5-6.5a1.8 1.8 0 0 1 2.5 2.5L16.5 20 13 21z"></path></svg></span>
+        <span><span class="dash-action-title">Compose</span><span class="dash-action-sub">Write &amp; send</span></span>
+        <svg class="dash-action-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
     </a>
-</div>
+    <button type="button" class="dash-action" data-dash-import>
+        <span class="dash-action-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg></span>
+        <span><span class="dash-action-title">Import</span><span class="dash-action-sub">Upload Excel</span></span>
+        <svg class="dash-action-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+    </button>
+    <a href="{% url 'certificate_management' %}" class="dash-action">
+        <span class="dash-action-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 14.5 5l3.2-.1.9 3.1 2.4 2-1.2 3 1.2 3-2.4 2-.9 3.1-3.2-.1L12 21l-2.5-2-3.2.1-.9-3.1-2.4-2 1.2-3-1.2-3 2.4-2 .9-3.1 3.2.1z"></path><path d="m9 12 2 2 4-4"></path></svg></span>
+        <span><span class="dash-action-title">Certificates</span><span class="dash-action-sub">Templates</span></span>
+        <svg class="dash-action-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+    </a>
+    <a href="{% url 'analytics' %}" class="dash-action">
+        <span class="dash-action-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h17"></path><path d="m7 15 4-4 3 2 6-7"></path></svg></span>
+        <span><span class="dash-action-title">Analytics</span><span class="dash-action-sub">Opens &amp; rates</span></span>
+        <svg class="dash-action-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+    </a>
+</nav>
 
-<div class="row g-4 mb-4">
-    <div class="col-md-3">
-        <div class="card-custom kpi-box">
-            <div class="kpi-icon-wrap icon-blue"><i class="bi bi-people-fill"></i></div>
-            <div class="kpi-number">{{ total_contacts }}</div>
-            <div class="kpi-label">Total Contacts</div>
-        </div>
+<section class="stats u-mb-4" aria-label="Workspace overview">
+    <div class="stats-cell">
+        <div class="dash-stat-head"><div class="stat-label">Contacts</div><span class="dash-stat-ico brand"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20z"></path></svg></span></div>
+        <div class="stat-value">{{ total_contacts }}</div>
     </div>
-    <div class="col-md-3">
-        <div class="card-custom kpi-box">
-            <div class="kpi-icon-wrap icon-purple"><i class="bi bi-send-fill"></i></div>
-            <div class="kpi-number">{{ campaigns|length }}</div>
-            <div class="kpi-label">Total Campaigns</div>
-        </div>
+    <div class="stats-cell">
+        <div class="dash-stat-head"><div class="stat-label">Campaigns</div><span class="dash-stat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.5-7-7-3.5z"></path></svg></span></div>
+        <div class="stat-value">{{ campaigns|length }}</div>
     </div>
-    <div class="col-md-3">
-        <div class="card-custom kpi-box">
-            <div class="kpi-icon-wrap icon-green"><i class="bi bi-check-circle-fill"></i></div>
-            <div class="kpi-number">{{ total_sent|default:"0" }}</div>
-            <div class="kpi-label">Emails Delivered</div>
-        </div>
+    <div class="stats-cell">
+        <div class="dash-stat-head"><div class="stat-label">Delivered</div><span class="dash-stat-ico ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"></path></svg></span></div>
+        <div class="stat-value">{{ total_sent }}</div>
     </div>
-    <div class="col-md-3">
-        <div class="card-custom kpi-box">
-            <div class="kpi-icon-wrap icon-red"><i class="bi bi-x-circle-fill"></i></div>
-            <div class="kpi-number">{{ total_failed|default:"0" }}</div>
-            <div class="kpi-label">Failed</div>
-        </div>
+    <div class="stats-cell">
+        <div class="dash-stat-head"><div class="stat-label">Failed</div><span class="dash-stat-ico err"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span></div>
+        <div class="stat-value" style="color: var(--err);">{{ total_failed }}</div>
     </div>
-</div>
+</section>
 
-<div class="upload-container mb-4">
-    <div class="upload-title"><i class="bi bi-file-earmark-spreadsheet" style="color:var(--primary-blue);"></i> Upload Recipients via Excel</div>
-    <form action="{% url 'upload_excel' %}" method="POST" enctype="multipart/form-data">
-        {% csrf_token %}
-        <div class="row align-items-center g-3">
-            <div class="col-md-8">
-                <label style="font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px;">Excel File (.xlsx / .xls)</label>
-                <input type="file" name="excel_file" class="custom-file-input" required accept=".xlsx, .xls">
+<div class="dash-layout">
+    <section class="panel" aria-labelledby="recent-campaigns-title">
+        <header class="panel-h u-flex u-align-center u-justify-between u-gap-3">
+            <h2 id="recent-campaigns-title" class="u-mb-0">Recent campaigns</h2>
+            <a href="{% url 'sent_mails' %}" class="button button-quiet button-sm">View all</a>
+        </header>
+
+        {% if campaigns %}
+            <div class="dash-filters" role="group" aria-label="Filter campaigns">
+                <button type="button" class="dash-chip is-active" data-filter="all">All <span class="dash-chip-n" data-count="all">0</span></button>
+                <button type="button" class="dash-chip" data-filter="ok">Delivered <span class="dash-chip-n" data-count="ok">0</span></button>
+                <button type="button" class="dash-chip" data-filter="issues">Issues <span class="dash-chip-n" data-count="issues">0</span></button>
+                <button type="button" class="dash-chip" data-filter="processing">Processing <span class="dash-chip-n" data-count="processing">0</span></button>
             </div>
-            <div class="col-md-4 d-flex align-items-end">
-                <button type="submit" class="btn-upload" style="margin-top: 24px;">
-                    <i class="bi bi-upload me-2"></i> Upload Now
-                </button>
+            <div class="wrap" style="border: 0; border-radius: 0;">
+                <table class="data-table table--stacked-mobile">
+                    <thead>
+                        <tr>
+                            <th scope="col">Campaign</th>
+                            <th scope="col">Sent time</th>
+                            <th scope="col">Delivered</th>
+                            <th scope="col">Opened</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in campaigns|slice:":5" %}
+                            <tr class="dash-row" tabindex="0" data-href="{% url 'sent_mails' %}" data-status="{% if c.failed_count %}issues{% elif c.total_recipients and c.success_count == c.total_recipients %}ok{% else %}processing{% endif %}">
+                                <td data-label="Campaign">
+                                    <div>
+                                        <div style="font-weight: 500;">{{ c.subject|truncatechars:48 }}</div>
+                                        <div style="color: var(--text-2); font-size: 12px;">{{ c.total_recipients }} recipient{{ c.total_recipients|pluralize }}</div>
+                                    </div>
+                                </td>
+                                <td data-label="Sent time">
+                                    <time class="timestamp" datetime="{{ c.sent_at|date:'c' }}">{{ c.sent_at|date:"M d, Y · h:i A" }}</time>
+                                </td>
+                                <td data-label="Delivered">
+                                    <div style="min-width: 104px;">
+                                        {% with total=c.total_recipients success=c.success_count failed=c.failed_count %}
+                                            <div style="margin-bottom: 5px; font-variant-numeric: tabular-nums;">{{ success }} / {{ total }}</div>
+                                            <div role="meter" aria-label="Delivered recipients" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ success }}" style="height: 4px; overflow: hidden; border-radius: 99px; background: var(--hover);">
+                                                {% widthratio success total 100 as delivered_pct %}
+                                                <div style="height: 100%; width: {{ delivered_pct|default:0 }}%; border-radius: inherit; background: {% if failed %}var(--warn){% else %}var(--ok){% endif %};"></div>
+                                            </div>
+                                        {% endwith %}
+                                    </div>
+                                </td>
+                                <td data-label="Opened">
+                                    {% widthratio c.total_opened c.total_recipients 100 as opened_pct %}
+                                    {{ opened_pct|default:0 }}%
+                                </td>
+                                <td data-label="Status">
+                                    {% if c.failed_count and not c.success_count %}
+                                        <span class="pill p-err">Failed</span>
+                                    {% elif c.failed_count %}
+                                        <span class="pill p-warn">Partial</span>
+                                    {% elif c.total_recipients and c.success_count == c.total_recipients %}
+                                        <span class="pill p-ok">Delivered</span>
+                                    {% else %}
+                                        <span class="pill p-warn status-badge">Processing</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <div class="dash-empty-filter" data-dash-empty hidden>No campaigns in this view.</div>
             </div>
-        </div>
-        <div class="mt-3" style="font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px;">
-            <i class="bi bi-info-circle text-primary"></i> Required columns: Name, College, Year, Email ID, Mobile Number, Event Name
-        </div>
-    </form>
-</div>
+        {% else %}
+            <div class="panel-body">
+                <p class="u-mb-3">No campaigns yet</p>
+                <a href="{% url 'compose_email' %}" class="button button-primary">Write your first email</a>
+            </div>
+        {% endif %}
+    </section>
 
-<div class="table-container">
-    <div class="table-header">
-        <h5>Recent Campaigns</h5>
-        <a href="{% url 'sent_mails' %}">View all &rarr;</a>
-    </div>
-    <div class="table-responsive">
-        <table class="table mb-0">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Subject</th>
-                    <th>Delivery</th>
-                    <th>Status</th>
-                    <th class="text-end">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for c in campaigns|slice:":5" %}
-                <tr>
-                    <td>
-                        <div style="font-weight: 600; color: var(--text-main);">{{ c.sent_at|date:"M d, Y" }}</div>
-                        <div style="font-size: 12px; color: var(--text-muted);">{{ c.sent_at|time:"h:i A" }}</div>
-                    </td>
-                    <td>
-                        <div style="font-weight: 600; color: var(--text-main);">{{ c.subject|truncatechars:40 }}</div>
-                        <div style="font-size: 12px; color: var(--text-muted);">{{ c.total_recipients }} recipients</div>
-                    </td>
-                    <td style="width: 250px;">
-                        {% with total=c.total_recipients success=c.success_count failed=c.failed_count %}
-                        <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px; font-weight: 500;">
-                            <span style="color:#10b981;">{{ success }} sent</span>
-                            <span style="color:var(--text-muted);">{{ failed }} failed</span>
-                        </div>
-                        <div style="background:#f1f5f9; border-radius:10px; height:6px; overflow:hidden;">
-                            {% widthratio success|add:failed total 100 as pct %}
-                            <div style="height:100%; width:{{ pct|default:0 }}%; background:#10b981; border-radius:10px;"></div>
-                        </div>
-                        {% endwith %}
-                    </td>
-                    <td>
-                        {% if c.success_count|add:c.failed_count == c.total_recipients %}
-                            <span class="pill pill-success"><i class="bi bi-check-circle-fill"></i> Delivered</span>
-                        {% else %}
-                            <span class="pill pill-warning status-badge"><i class="bi bi-arrow-repeat"></i> Processing...</span>
-                        {% endif %}
-                    </td>
-                    <td class="text-end">
-                        <a href="{% url 'export_report' c.id %}" class="action-btn text-decoration-none" title="Download Report" data-turbo="false"><i class="bi bi-download"></i></a>
-                        <a href="{% url 'delete_campaign' c.id %}" class="action-btn delete text-decoration-none ms-1" onclick="return confirm('Delete campaign?');" title="Delete"><i class="bi bi-trash"></i></a>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr><td colspan="5" class="text-center py-5 text-muted">No campaigns launched yet.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+    <aside class="u-flex u-flex-column u-gap-3">
+        <section class="panel" aria-labelledby="health-title">
+            <header class="panel-h"><h2 id="health-title" class="u-mb-0">Delivery health</h2></header>
+            <div class="panel-body">
+                <div class="dash-ring-wrap" data-dash-ring data-sent="{{ total_sent|default:0 }}" data-failed="{{ total_failed|default:0 }}">
+                    <div class="dash-ring">
+                        <svg viewBox="0 0 100 100" aria-hidden="true">
+                            <circle class="track" cx="50" cy="50" r="42"></circle>
+                            <circle class="bad" cx="50" cy="50" r="42" stroke-dasharray="0 264"></circle>
+                            <circle class="good" cx="50" cy="50" r="42" stroke-dasharray="0 264"></circle>
+                        </svg>
+                        <div class="dash-ring-center"><span class="dash-ring-pct" data-ring-pct>--</span><span class="dash-ring-cap">success</span></div>
+                    </div>
+                    <div class="dash-legend">
+                        <div><span class="dash-dot" style="background: var(--ok);"></span>Delivered<b>{{ total_sent }}</b></div>
+                        <div><span class="dash-dot" style="background: var(--err);"></span>Failed<b>{{ total_failed }}</b></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" id="upload-box" aria-labelledby="upload-title">
+            <header class="panel-h">
+                <h2 id="upload-title" class="u-mb-0">Add contacts</h2>
+            </header>
+            <div class="panel-body">
+                <form action="{% url 'upload_excel' %}" method="POST" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <label class="dash-drop u-mb-3" for="excelFile" data-dash-drop>
+                        <span class="dash-drop-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg></span>
+                        <span class="dash-drop-title">Drop your Excel file here</span>
+                        <span class="dash-drop-sub">or click to browse (.xlsx / .xls)</span>
+                        <span class="dash-drop-file" data-drop-file></span>
+                        <input type="file" id="excelFile" name="excel_file" required accept=".xlsx, .xls">
+                    </label>
+                    <p class="u-mb-3" style="color: var(--text-2); font-size: 12px;">Needs a name and email column. College, year and event are optional.</p>
+                    <button type="submit" class="button button-primary u-w-100">Import contacts</button>
+                </form>
+            </div>
+        </section>
+    </aside>
 </div>
 
 <script>
-    // Agar koi campaign processing hai, to background mein page reload hoga without flashing
-    if (document.querySelector('.status-badge')) {
-        setTimeout(() => {
-            // Turbo makes the reload seamless and invisible
-            window.Turbo.visit(window.location.href, { action: "replace" });
-        }, 5000);
-    }
+    (function () {
+        if (window.dashboardRefreshHandler) return;
+
+        window.dashboardRefreshTimer = null;
+        window.dashboardRefreshHandler = function () {
+            if (window.dashboardRefreshTimer) {
+                window.clearTimeout(window.dashboardRefreshTimer);
+                window.dashboardRefreshTimer = null;
+            }
+            if (document.querySelector('.status-badge')) {
+                window.dashboardRefreshTimer = window.setTimeout(function () {
+                    if (window.Turbo) window.Turbo.visit(window.location.href, { action: 'replace' });
+                }, 5000);
+            }
+        };
+
+        function initDashboard() {
+            if (!document.querySelector('.dash-layout')) return;
+
+            /* greeting + date */
+            var g = document.querySelector('[data-dash-greeting]');
+            var d = document.querySelector('[data-dash-date]');
+            var now = new Date(), h = now.getHours();
+            if (g) g.textContent = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+            if (d) d.textContent = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+            /* delivery ring */
+            var ring = document.querySelector('[data-dash-ring]');
+            if (ring) {
+                var sent = parseInt(ring.dataset.sent, 10) || 0;
+                var failed = parseInt(ring.dataset.failed, 10) || 0;
+                var total = sent + failed, C = 2 * Math.PI * 42;
+                var pct = ring.querySelector('[data-ring-pct]');
+                if (total > 0) {
+                    var okLen = C * sent / total;
+                    ring.querySelector('.bad').setAttribute('stroke-dasharray', failed ? C.toFixed(1) + ' ' + C.toFixed(1) : '0 ' + C.toFixed(1));
+                    window.requestAnimationFrame(function () {
+                        window.requestAnimationFrame(function () {
+                            ring.querySelector('.good').setAttribute('stroke-dasharray', okLen.toFixed(1) + ' ' + C.toFixed(1));
+                        });
+                    });
+                    pct.textContent = Math.round(sent * 100 / total) + '%';
+                }
+            }
+
+            /* import shortcut */
+            var imp = document.querySelector('[data-dash-import]');
+            if (imp && !imp.dataset.bound) {
+                imp.dataset.bound = '1';
+                imp.addEventListener('click', function () {
+                    var box = document.getElementById('upload-box');
+                    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    var drop = document.querySelector('[data-dash-drop]');
+                    if (drop) {
+                        drop.classList.add('is-over');
+                        window.setTimeout(function () { drop.classList.remove('is-over'); }, 900);
+                    }
+                });
+            }
+
+            /* drag & drop upload */
+            var drop = document.querySelector('[data-dash-drop]');
+            var input = document.getElementById('excelFile');
+            if (drop && input && !drop.dataset.bound) {
+                drop.dataset.bound = '1';
+                var label = drop.querySelector('[data-drop-file]');
+                var show = function () {
+                    var f = input.files && input.files[0];
+                    drop.classList.toggle('has-file', !!f);
+                    if (f && label) label.textContent = f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)';
+                };
+                input.addEventListener('change', show);
+                ['dragenter', 'dragover'].forEach(function (ev) {
+                    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('is-over'); });
+                });
+                ['dragleave', 'drop'].forEach(function (ev) {
+                    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('is-over'); });
+                });
+                drop.addEventListener('drop', function (e) {
+                    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                        input.files = e.dataTransfer.files;
+                        show();
+                    }
+                });
+            }
+
+            /* filter chips + clickable rows */
+            var rows = Array.prototype.slice.call(document.querySelectorAll('.dash-row'));
+            var chips = document.querySelectorAll('.dash-chip');
+            if (rows.length && chips.length) {
+                var counts = { all: rows.length, ok: 0, issues: 0, processing: 0 };
+                rows.forEach(function (r) { counts[r.dataset.status] = (counts[r.dataset.status] || 0) + 1; });
+                chips.forEach(function (c) {
+                    var n = c.querySelector('[data-count]');
+                    if (n) n.textContent = counts[c.dataset.filter] || 0;
+                    if (c.dataset.bound) return;
+                    c.dataset.bound = '1';
+                    c.addEventListener('click', function () {
+                        chips.forEach(function (x) { x.classList.toggle('is-active', x === c); });
+                        var visible = 0;
+                        rows.forEach(function (r) {
+                            var show = c.dataset.filter === 'all' || r.dataset.status === c.dataset.filter;
+                            r.classList.toggle('is-hidden', !show);
+                            if (show) visible++;
+                        });
+                        var empty = document.querySelector('[data-dash-empty]');
+                        if (empty) empty.hidden = visible > 0;
+                    });
+                });
+            }
+            rows.forEach(function (r) {
+                if (r.dataset.bound) return;
+                r.dataset.bound = '1';
+                var go = function () {
+                    if (window.Turbo) window.Turbo.visit(r.dataset.href); else window.location.href = r.dataset.href;
+                };
+                r.addEventListener('click', function (e) { if (!e.target.closest('a, button')) go(); });
+                r.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+            });
+        }
+
+        document.addEventListener('turbo:load', window.dashboardRefreshHandler);
+        document.addEventListener('turbo:load', initDashboard);
+        window.dashboardRefreshHandler();
+        initDashboard();
+    }());
 </script>
 {% endblock %}

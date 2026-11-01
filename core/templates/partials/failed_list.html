@@ -1,22 +1,45 @@
 {% if logs %}
-    <table class="table table-sm table-bordered">
-        <thead class="table-danger">
-            <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Error Reason</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for log in logs %}
-            <tr>
-                <td>{{ log.recipient_name }}</td>
-                <td>{{ log.recipient_email }}</td>
-                <td class="text-danger small">{{ log.error_message }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    <div class="wrap failed-report-wrap">
+        <table class="data-table table--stacked-mobile failed-report-table">
+            <thead>
+                <tr>
+                    <th scope="col">Recipient</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Reason</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                    <tr>
+                        <td data-label="Recipient">{{ log.recipient_name }}</td>
+                        <td data-label="Email" class="email-address">{{ log.recipient_email }}</td>
+                        <td data-label="Reason">{{ log.error_message|default:"No reason provided" }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <style>
+        .failed-report-wrap {
+            border: 0;
+            border-radius: 0;
+        }
+
+        .failed-report-table td.email-address {
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 639.98px) {
+            .failed-report-table.table tbody tr {
+                padding: 8px 0;
+            }
+
+            .failed-report-table.table tbody td {
+                min-height: 32px;
+                text-align: left;
+            }
+        }
+    </style>
 {% else %}
-    <p class="text-center text-success">No failures found! All emails sent successfully.</p>
+    <p class="u-mb-0">No failed deliveries were found.</p>
 {% endif %}

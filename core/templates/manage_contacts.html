@@ -1,150 +1,429 @@
 {% extends 'base.html' %}
+
+{% block page_title %}Contacts{% endblock %}
+
+{% block page_actions %}
+    <div class="contact-page-actions">
+        <a href="{% url 'dashboard' %}#upload-box" class="button button-quiet">Import Excel</a>
+        <button type="button" class="button button-quiet danger" data-bs-toggle="modal" data-bs-target="#deleteAllContactsModal">Delete all</button>
+        <button type="button" class="button button-primary" data-bs-toggle="modal" data-bs-target="#addContactModal">Add contact</button>
+    </div>
+{% endblock %}
+
 {% block content %}
+<style>
+    .contact-page-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+    }
 
-<div class="page-header mb-4">
-    <div>
-        <h1 class="page-header-title">Manage Contacts</h1>
-        <p class="page-header-sub">View, search, and manage your recipient list</p>
-    </div>
-    <div class="d-flex gap-3 page-actions">
-        <form method="POST" action="{% url 'delete_all_contacts' %}" onsubmit="return confirm('Are you sure you want to delete ALL contacts? This cannot be undone.');">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-outline-danger bg-white d-flex align-items-center gap-2" style="border-radius: 8px;">
-                <i class="bi bi-trash"></i> Delete All
-            </button>
-        </form>
-        <button type="button" class="btn btn-primary d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#addContactModal">
-            <i class="bi bi-person-plus-fill"></i> Add New
-        </button>
-    </div>
-</div>
+    .contact-page-actions .button-danger-quiet {
+        border-color: transparent;
+        background: transparent;
+        color: var(--err-text);
+    }
 
-<div class="card border-0 shadow-sm" style="border-radius: 16px; overflow: hidden;">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center contacts-card-header" style="padding: 20px 24px; border-bottom: 1px solid var(--border-color);">
-        <div class="search-control contacts-search" style="position:relative; width: 350px;">
-            <i class="bi bi-search" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:15px;"></i>
-            <input type="text" id="contactSearch" placeholder="Search by name, email, or college..." class="form-control" style="padding-left:40px; padding-right: 40px; border-radius: 8px;" onkeyup="searchContacts()">
-            <i class="bi bi-x-lg" id="clearSearch" style="position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:14px; cursor: pointer; display: none;" onclick="clearSearchInput()"></i>
+    .contact-page-actions .button-danger-quiet:hover {
+        background: var(--err-wash);
+        color: var(--err-text);
+    }
+
+    .contacts-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border-soft);
+    }
+
+    .contacts-search {
+        width: min(100%, 420px);
+    }
+
+    .contacts-search-control {
+        position: relative;
+    }
+
+    .search {
+        position: relative;
+        min-width: min(240px, 100%);
+    }
+
+    .search .clear {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .search.has-value .clear {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .contacts-search-control input {
+        padding-right: 48px;
+    }
+
+    .contacts-search-clear {
+        position: absolute;
+        top: 50%;
+        right: 4px;
+        display: grid;
+        width: 44px;
+        height: 44px;
+        transform: translateY(-50%);
+        place-items: center;
+        border: 0;
+        border-radius: var(--r-sm);
+        background: transparent;
+        color: var(--text-2);
+        cursor: pointer;
+    }
+
+    .contacts-search-clear:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+    .contacts-count {
+        color: var(--text-2);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .contacts-table .contact-name {
+        font-weight: 500;
+    }
+
+    .contacts-table .contact-email {
+        display: block;
+        margin-top: 2px;
+        color: var(--text-2);
+        font-size: 12px;
+        overflow-wrap: anywhere;
+    }
+
+    .contacts-table .contact-mobile {
+        color: var(--text-2);
+        font-size: 12px;
+    }
+
+    .contacts-table td:last-child {
+        text-align: right;
+    }
+
+    .contacts-footer {
+        padding: 10px 16px;
+        border-top: 1px solid var(--border-soft);
+        color: var(--text-2);
+        font-size: 12px;
+    }
+
+    .contacts-empty {
+        padding: 32px 16px;
+        text-align: center;
+    }
+
+    .contacts-empty p {
+        margin: 0 0 12px;
+        color: var(--text-2);
+    }
+
+    .contact-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .contact-form-field label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--text-2);
+        font-size: 12.5px;
+        font-weight: 500;
+    }
+
+    .contact-delete-summary {
+        color: var(--text-2);
+    }
+
+    .ui-modal .ui-modal-close {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    @media (max-width: 767.98px) {
+        .contact-page-actions {
+            justify-content: flex-start;
+        }
+
+        .contacts-toolbar {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .contacts-search {
+            width: 100%;
+        }
+    }
+
+    @media (max-width: 639.98px) {
+        .contacts-table.table--stacked-mobile tbody tr {
+            padding: 12px 16px;
+        }
+
+        .contacts-table.table--stacked-mobile tbody td {
+            min-height: 0;
+            justify-content: flex-start;
+            padding: 0;
+            text-align: left;
+        }
+
+        .contacts-table.table--stacked-mobile tbody td:first-child {
+            display: block;
+            padding-bottom: 6px;
+        }
+
+        .contacts-table.table--stacked-mobile tbody td:nth-child(2),
+        .contacts-table.table--stacked-mobile tbody td:nth-child(3),
+        .contacts-table.table--stacked-mobile tbody td:nth-child(4) {
+            display: inline;
+            color: var(--text-2);
+            font-size: 12px;
+        }
+
+        .contacts-table.table--stacked-mobile tbody td:nth-child(3)::before,
+        .contacts-table.table--stacked-mobile tbody td:nth-child(4)::before {
+            color: var(--text-3);
+            content: " · ";
+        }
+
+        .contacts-table.table--stacked-mobile tbody td:last-child {
+            display: block;
+            margin-top: 10px;
+        }
+
+        .contact-form-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+</style>
+
+<section class="panel" aria-label="Contacts">
+    <div class="contacts-toolbar">
+        <div class="contacts-search">
+            <label class="sr-only" for="contactSearch">Search contacts</label>
+            <div class="contacts-search-control search">
+                <input type="search" id="contactSearch" placeholder="Search contacts" oninput="searchContacts()">
+                <button type="button" id="clearSearch" class="clear contacts-search-clear" aria-label="Clear search"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            </div>
         </div>
-        <span class="badge bg-primary" style="font-size: 13px; padding: 6px 12px; border-radius: 8px;" id="totalCountBadge">{{ contacts|length }} Total Contacts</span>
+        <span class="contacts-count" id="totalCountBadge">{{ contacts|length }} Total Contacts</span>
     </div>
 
-    <div class="table-responsive" style="max-height: 65vh; overflow-y: auto;">
-        <table class="table mb-0 table-hover" id="contactsTable">
-            <thead style="background: #f8fafc; position: sticky; top: 0; z-index: 1; box-shadow: 0 1px 0 var(--border-color);">
+    <div class="wrap" style="border: 0; border-radius: 0;">
+        <table class="data-table table--stacked-mobile contacts-table" id="contactsTable">
+            <thead>
                 <tr>
-                    <th style="padding-left: 24px;">Name & Email</th>
-                    <th>College</th>
-                    <th>Year</th>
-                    <th>Event</th>
-                    <th class="text-end" style="padding-right: 24px;">Actions</th>
+                    <th scope="col">Name and email</th>
+                    <th scope="col">College</th>
+                    <th scope="col">Year</th>
+                    <th scope="col">Event</th>
+                    <th scope="col"><span class="sr-only">Actions</span></th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in contacts %}
-                <tr>
-                    <td style="padding-left: 24px;">
-                        <div style="font-weight:600;color:var(--text-main); font-size:14px;">{{ r.name }}</div>
-                        <div style="font-size:12.5px;color:var(--text-muted);">{{ r.email }}</div>
-                    </td>
-                    <td style="font-size:14px; color:var(--text-main); font-weight: 500;">{{ r.college }}</td>
-                    <td><span class="status-pill" style="background: #e0f2fe; color: #0369a1;">{{ r.year }}</span></td>
-                    <td style="font-size:13px; color:var(--text-muted);">{{ r.event_name|default:"-" }}</td>
-                    <td class="text-end" style="padding-right: 24px;">
-                        <a href="{% url 'delete_contact' r.id %}" class="btn btn-sm btn-light border text-danger" onclick="return confirm('Delete this contact?');" title="Delete">
-                            <i class="bi bi-trash"></i>
-                        </a>
-                    </td>
-                </tr>
+                    <tr>
+                        <td>
+                            <span class="contact-name">{{ r.name }}</span>
+                            <span class="contact-email email-address">{{ r.email }}</span>
+                            {% if r.mobile %}<span class="contact-mobile">{{ r.mobile }}</span>{% endif %}
+                        </td>
+                        <td>{{ r.college|default:"—" }}</td>
+                        <td>{{ r.year|default:"—" }}</td>
+                        <td>{{ r.event_name|default:"—" }}</td>
+                        <td>
+                            <button type="button" class="button button-quiet button-sm danger" data-confirm-delete="contact" data-confirm-message="Delete {{ r.name }}? This action cannot be undone." data-delete-url="{% url 'delete_contact' r.id %}">Delete</button>
+                        </td>
+                    </tr>
                 {% empty %}
-                <tr id="emptyRow">
-                    <td colspan="5" class="text-center py-5">
-                        <i class="bi bi-people text-muted" style="font-size: 3rem; opacity: 0.5;"></i>
-                        <h6 class="mt-3 text-muted">No contacts found</h6>
-                    </td>
-                </tr>
+                    <tr id="emptyRow">
+                        <td colspan="5">
+                            <div class="contacts-empty">
+                                <p>No contacts yet. Add one or import an Excel file.</p>
+                                <button type="button" class="button button-primary" data-bs-toggle="modal" data-bs-target="#addContactModal">Add contact</button>
+                            </div>
+                        </td>
+                    </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-</div>
+    <footer class="contacts-footer" id="contactsFooter">Showing {{ contacts|length }} of {{ contacts|length }}</footer>
+</section>
 
-<div class="modal fade" id="addContactModal" tabindex="-1" aria-labelledby="addContactModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="border-radius: 16px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.1);">
-            <div class="modal-header border-0 pb-0" style="padding: 24px 24px 0 24px;">
-                <h5 class="modal-title fw-bold" id="addContactModalLabel">Add New Contact</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<div class="ui-modal" id="addContactModal" tabindex="-1" aria-labelledby="addContactModalLabel" aria-hidden="true">
+    <div class="ui-modal-dialog">
+        <div class="ui-modal-content">
+            <div class="ui-modal-header">
+                <h2 class="ui-modal-title" id="addContactModalLabel">Add contact</h2>
+                <button type="button" class="ui-modal-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form action="{% url 'add_contact' %}" method="POST">
                 {% csrf_token %}
-                <div class="modal-body" style="padding: 24px;">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small text-muted">Full Name</label>
-                        <input type="text" name="name" class="form-control" required placeholder="e.g. Karan Gupta">
+                <div class="ui-modal-body">
+                    <div class="contact-form-field u-mb-3">
+                        <label for="contactName">Name</label>
+                        <input type="text" id="contactName" name="name" class="" required placeholder="Full name">
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small text-muted">Email Address</label>
-                        <input type="email" name="email" class="form-control" required placeholder="e.g. karan@example.com">
+                    <div class="contact-form-field u-mb-3">
+                        <label for="contactEmail">Email</label>
+                        <input type="email" id="contactEmail" name="email" class="" required placeholder="name@example.com">
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small text-muted">College/University</label>
-                        <input type="text" name="college" class="form-control" placeholder="e.g. MIT">
-                    </div>
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">Year</label>
-                            <input type="text" name="year" class="form-control" placeholder="e.g. 1st Year">
+                    <div class="contact-form-grid u-mb-3">
+                        <div class="contact-form-field">
+                            <label for="contactCollege">College</label>
+                            <input type="text" id="contactCollege" name="college" class="" placeholder="College or university">
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">Mobile (Optional)</label>
-                            <input type="text" name="mobile" class="form-control" placeholder="e.g. 9876543210">
+                        <div class="contact-form-field">
+                            <label for="contactYear">Year</label>
+                            <input type="text" id="contactYear" name="year" class="" placeholder="e.g. 1st year">
                         </div>
                     </div>
-                    <div class="mb-2">
-                        <label class="form-label fw-bold small text-muted">Event Name</label>
-                        <input type="text" name="event_name" class="form-control" placeholder="e.g. Hackathon 2026">
+                    <div class="contact-form-field u-mb-3">
+                        <label for="contactEvent">Event</label>
+                        <input type="text" id="contactEvent" name="event_name" class="" placeholder="Event name">
+                    </div>
+                    <div class="contact-form-field">
+                        <label for="contactMobile">Mobile (optional)</label>
+                        <input type="text" id="contactMobile" name="mobile" class="" placeholder="Phone number">
                     </div>
                 </div>
-                <div class="modal-footer border-0" style="padding: 0 24px 24px 24px;">
-                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary px-4">Save Contact</button>
+                <div class="ui-modal-footer">
+                    <button type="button" class="button button-quiet" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="button button-primary">Save contact</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
+<div class="ui-modal" id="deleteAllContactsModal" tabindex="-1" aria-labelledby="deleteAllContactsTitle" aria-hidden="true">
+    <div class="ui-modal-dialog">
+        <div class="ui-modal-content">
+            <div class="ui-modal-header">
+                <h2 class="ui-modal-title" id="deleteAllContactsTitle">Delete all contacts?</h2>
+                <button type="button" class="ui-modal-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="ui-modal-body">
+                <p class="contact-delete-summary u-mb-0">This will permanently delete all {{ contacts|length }} contacts.</p>
+            </div>
+            <div class="ui-modal-footer">
+                <button type="button" class="button button-quiet" data-bs-dismiss="modal">Cancel</button>
+                <form method="POST" action="{% url 'delete_all_contacts' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="button button-quiet danger">Delete all {{ contacts|length }}</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="ui-modal" id="contactDeleteModal" tabindex="-1" aria-labelledby="contactDeleteTitle" aria-hidden="true">
+    <div class="ui-modal-dialog">
+        <div class="ui-modal-content">
+            <div class="ui-modal-header">
+                <h2 class="ui-modal-title" id="contactDeleteTitle">Delete contact?</h2>
+                <button type="button" class="ui-modal-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="ui-modal-body">
+                <p class="contact-delete-summary u-mb-0" id="contactDeleteMessage">This action cannot be undone.</p>
+                <form method="POST" id="contactDeleteForm">{% csrf_token %}</form>
+            </div>
+            <div class="ui-modal-footer">
+                <button type="button" class="button button-quiet" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="button button-quiet danger" id="confirmContactDelete">Delete contact</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
-    // Search Functionality
-    function searchContacts() {
+    window.searchContacts = function () {
         var input = document.getElementById('contactSearch');
-        var clearBtn = document.getElementById('clearSearch');
         var filter = input.value.toLowerCase();
+        var searchWrapper = input.closest('.search');
         var rows = document.querySelectorAll('#contactsTable tbody tr:not(#emptyRow)');
         var visibleCount = 0;
+        var totalCount = rows.length;
 
-        clearBtn.style.display = filter.length > 0 ? 'block' : 'none';
+        searchWrapper.classList.toggle('has-value', filter.length > 0);
 
-        rows.forEach(row => {
-            if (row.innerText.toLowerCase().includes(filter)) {
-                row.style.display = '';
-                visibleCount++;
-            } else {
-                row.style.display = 'none';
-            }
+        rows.forEach(function (row) {
+            var visible = row.innerText.toLowerCase().includes(filter);
+            row.style.display = visible ? '' : 'none';
+            if (visible) visibleCount++;
         });
-        
-        document.getElementById('totalCountBadge').innerText = visibleCount + " Contacts Found";
-    }
 
-    // Clear Search Functionality ('X' button click)
-    function clearSearchInput() {
+        document.getElementById('totalCountBadge').innerText = filter
+            ? visibleCount + ' Contacts Found'
+            : totalCount + ' Total Contacts';
+        document.getElementById('contactsFooter').textContent = 'Showing ' + visibleCount + ' of ' + totalCount;
+    };
+
+    window.clearSearchInput = function () {
         var input = document.getElementById('contactSearch');
         input.value = '';
-        searchContacts(); 
+        window.searchContacts();
         input.focus();
-        document.getElementById('totalCountBadge').innerText = "{{ contacts|length }} Total Contacts";
-    }
+    };
+
+    (function () {
+        if (window.contactDeleteHandler) return;
+        window.contactDeleteUrl = null;
+        window.contactDeleteHandler = function (event) {
+            var button = event.target.closest('button[data-confirm-delete="contact"]');
+            if (button && document.getElementById('contactDeleteModal')) {
+                event.preventDefault();
+                window.contactDeleteUrl = button.dataset.deleteUrl;
+                document.getElementById('contactDeleteMessage').textContent =
+                    button.dataset.confirmMessage || 'This action cannot be undone.';
+                (window.MailForgeModal.getInstance(document.getElementById('contactDeleteModal')) ||
+                    new window.MailForgeModal(document.getElementById('contactDeleteModal'))).show();
+                return;
+            }
+
+            var confirmButton = event.target.closest('#confirmContactDelete');
+            if (!confirmButton || !window.contactDeleteUrl) return;
+            var form = document.getElementById('contactDeleteForm');
+            if (!form) return;
+            confirmButton.disabled = true;
+            form.action = window.contactDeleteUrl;
+            form.submit();
+        };
+        document.addEventListener('click', window.contactDeleteHandler);
+        document.addEventListener('turbo:load', function () {
+            var input = document.getElementById('contactSearch');
+            var wrapper = input && input.closest('.search');
+            var clearButton = wrapper && wrapper.querySelector('.clear');
+            if (wrapper && clearButton && wrapper.dataset.bound !== 'true') {
+                wrapper.dataset.bound = 'true';
+                clearButton.addEventListener('click', window.clearSearchInput);
+            }
+            if (input) window.searchContacts();
+        });
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () {
+                if (document.getElementById('contactSearch')) window.searchContacts();
+            }, { once: true });
+        } else if (document.getElementById('contactSearch')) {
+            window.searchContacts();
+        }
+    }());
 </script>
 {% endblock %}
