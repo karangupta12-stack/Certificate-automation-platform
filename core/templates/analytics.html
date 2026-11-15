@@ -1,163 +1,327 @@
 {% extends 'base.html' %}
+{% block page_title %}Analytics{% endblock %}
+{% block page_actions %}{% endblock %}
 {% block content %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
-<div class="page-header">
-    <div>
-        <h1 class="page-header-title">Analytics</h1>
-        <p class="page-header-sub">Campaign performance and delivery insights</p>
+<section class="stats analytics-stats" aria-label="Campaign statistics">
+    <div class="stats-cell">
+        <div class="stat-value">{{ total_campaigns }}</div>
+        <div class="stat-label">Campaigns</div>
     </div>
-</div>
+    <div class="stats-cell">
+        <div class="stat-value">{{ total_sent }}</div>
+        <div class="stat-label">Delivered</div>
+    </div>
+    <div class="stats-cell">
+        <div class="stat-value">{{ total_failed }}</div>
+        <div class="stat-label">Failed</div>
+    </div>
+    <div class="stats-cell">
+        <div class="stat-value">{{ success_rate }}%</div>
+        <div class="stat-label">Success rate</div>
+    </div>
+    <div class="stats-cell">
+        <div class="stat-value">{% if total_recipients %}{{ total_recipients }}{% else %}{{ total_sent|add:total_failed }}{% endif %}</div>
+        <div class="stat-label">Recipients</div>
+    </div>
+    <div class="stats-cell">
+        <div class="stat-value">{{ total_opened }}</div>
+        <div class="stat-label">Opened</div>
+    </div>
+    <div class="stats-cell">
+        <div class="stat-value">{{ total_not_opened }}</div>
+        <div class="stat-label">Not opened</div>
+    </div>
+    <div class="stats-cell">
+        <div class="stat-value">{{ open_rate }}%</div>
+        <div class="stat-label">Open rate</div>
+    </div>
+</section>
 
-<div class="row g-3 mb-4">
-    <div class="col-sm-6 col-lg-3">
-        <div class="kpi"><div class="kpi-icon purple"><i class="bi bi-send-fill"></i></div><div class="kpi-val">{{ total_campaigns }}</div><div class="kpi-lbl">Total Campaigns</div></div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="kpi"><div class="kpi-icon green"><i class="bi bi-check-circle-fill"></i></div><div class="kpi-val">{{ total_sent }}</div><div class="kpi-lbl">Delivered</div></div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="kpi"><div class="kpi-icon red"><i class="bi bi-x-circle-fill"></i></div><div class="kpi-val">{{ total_failed }}</div><div class="kpi-lbl">Failed</div></div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="kpi"><div class="kpi-icon blue"><i class="bi bi-graph-up-arrow"></i></div><div class="kpi-val">{{ success_rate }}%</div><div class="kpi-lbl">Success Rate</div></div>
-    </div>
-</div>
-
-<div class="row g-3 mb-4">
-    <div class="col-sm-6 col-lg-3">
-        <div class="kpi"><div class="kpi-icon green"><i class="bi bi-send-check-fill"></i></div><div class="kpi-val">{{ total_sent }}</div><div class="kpi-lbl">Total Sent</div></div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="kpi"><div class="kpi-icon blue"><i class="bi bi-envelope-open-fill"></i></div><div class="kpi-val">{{ total_opened }}</div><div class="kpi-lbl">Total Opened</div></div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="kpi"><div class="kpi-icon red"><i class="bi bi-envelope-slash-fill"></i></div><div class="kpi-val">{{ total_not_opened }}</div><div class="kpi-lbl">Not Opened</div></div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-        <div class="kpi"><div class="kpi-icon purple"><i class="bi bi-bar-chart-fill"></i></div><div class="kpi-val">{{ open_rate }}%</div><div class="kpi-lbl">Open Rate</div></div>
-    </div>
-</div>
-
-<div class="row g-3 mb-4">
-    <div class="col-lg-8">
-        <div class="card h-100">
-            <div class="card-header">Emails Sent Over Time</div>
-            <div class="card-body"><canvas id="lineChart" style="max-height:240px;"></canvas></div>
-        </div>
-    </div>
-    <div class="col-lg-4">
-        <div class="card h-100">
-            <div class="card-header">Delivery Breakdown</div>
-            <div class="card-body d-flex flex-column align-items-center justify-content-center">
-                <canvas id="donutChart" style="max-height:180px;max-width:180px;"></canvas>
-                <div style="display:flex;gap:20px;margin-top:16px;">
-                    <div style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-muted);">
-                        <span style="width:10px;height:10px;border-radius:50%;background:#22c55e;display:inline-block;"></span>Sent
-                    </div>
-                    <div style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-muted);">
-                        <span style="width:10px;height:10px;border-radius:50%;background:#ef4444;display:inline-block;"></span>Failed
-                    </div>
-                </div>
-                <div style="margin-top:14px;text-align:center;">
-                    <div style="font-size:30px;font-weight:700;color:var(--text-dark);">{{ success_rate }}%</div>
-                    <div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Success Rate</div>
-                </div>
+<div class="analytics-chart-grid">
+    <section class="panel analytics-chart-panel" aria-labelledby="campaignChartTitle">
+        <header class="panel-h" id="campaignChartTitle">Emails sent, last 5 campaigns</header>
+        <div class="panel-body">
+            <div class="analytics-chart-frame">
+                <canvas id="lineChart" role="img" aria-label="Line chart showing delivered and failed emails across the last five campaigns"></canvas>
             </div>
         </div>
-    </div>
+    </section>
+
+    <section class="panel analytics-chart-panel" aria-labelledby="deliveryChartTitle">
+        <header class="panel-h" id="deliveryChartTitle">Delivery</header>
+        <div class="panel-body">
+            <div class="analytics-chart-frame">
+                <canvas id="donutChart" role="img" aria-label="Doughnut chart comparing delivered and failed emails"></canvas>
+            </div>
+        </div>
+    </section>
 </div>
 
-<div class="card">
-    <div class="card-header">Per-Campaign Breakdown</div>
-    <div class="table-responsive">
-        <table class="table mb-0">
+<section class="panel analytics-campaign-panel">
+    <header class="panel-h">By campaign</header>
+    <div class="wrap">
+        <table class="data-table table--stacked-mobile analytics-campaign-table">
             <thead>
                 <tr>
-                    <th>Campaign Subject</th>
-                    <th>Date</th>
-                    <th>Total</th>
-                    <th>Sent</th>
-                    <th>Opened</th>
-                    <th>Open Rate</th>
-                    <th>Failed</th>
-                    <th style="width:200px;">Success Rate</th>
+                    <th scope="col">Subject</th>
+                    <th scope="col">Sent</th>
+                    <th scope="col">Delivered</th>
+                    <th scope="col">Failed</th>
+                    <th scope="col">Opened</th>
+                    <th scope="col">Open rate</th>
                 </tr>
             </thead>
             <tbody>
                 {% for c in campaigns %}
-                <tr>
-                    <td style="font-weight:500;color:var(--text-dark);">{{ c.subject|truncatechars:40 }}</td>
-                    <td style="font-size:12.5px;color:var(--text-muted);">{{ c.sent_at|date:"M d, Y" }}</td>
-                    <td>{{ c.total_recipients }}</td>
-                    <td style="color:#16a34a;font-weight:600;">{{ c.success_count }}</td>
-                    <td style="color:#0ea5e9;font-weight:600;">{{ c.total_opened }}</td>
-                    <td style="font-weight:600;">
-                        {% if c.success_count %}
-                            {% widthratio c.total_opened c.success_count 100 as open_rate %}
-                            {{ open_rate }}%
-                        {% else %}0%{% endif %}
-                    </td>
-                    <td style="color:var(--danger);font-weight:600;">{{ c.failed_count }}</td>
-                    <td>
-                        {% if c.total_recipients > 0 %}
-                            {% widthratio c.success_count c.total_recipients 100 as rate %}
-                            <div style="display:flex;align-items:center;gap:10px;">
-                                <div style="flex:1;background:var(--bg);border-radius:20px;height:6px;overflow:hidden;">
-                                    <div style="height:100%;width:{{ rate }}%;background:{% if rate|add:0 >= 80 %}#22c55e{% elif rate|add:0 >= 50 %}#f59e0b{% else %}#ef4444{% endif %};border-radius:20px;"></div>
-                                </div>
-                                <span style="font-size:12px;color:var(--text-muted);width:36px;text-align:right;font-weight:500;">{{ rate }}%</span>
-                            </div>
-                        {% else %}—{% endif %}
-                    </td>
-                </tr>
+                    <tr>
+                        <td data-label="Subject"><span class="analytics-subject">{{ c.subject|truncatechars:60 }}</span></td>
+                        <td data-label="Sent"><time class="timestamp" datetime="{{ c.sent_at|date:'c' }}">{{ c.sent_at|date:"M d, Y" }}</time></td>
+                        <td data-label="Delivered">{{ c.success_count }}</td>
+                        <td data-label="Failed">{{ c.failed_count }}</td>
+                        <td data-label="Opened">{{ c.total_opened }}</td>
+                        <td data-label="Open rate">
+                            {% if c.success_count %}
+                                {% widthratio c.total_opened c.success_count 100 as campaign_open_rate %}
+                                {{ campaign_open_rate }}%
+                            {% else %}0%{% endif %}
+                        </td>
+                    </tr>
                 {% empty %}
-                <tr><td colspan="8" class="text-center" style="padding:48px;color:var(--text-muted);">No campaign data available yet.</td></tr>
+                    <tr>
+                        <td colspan="6" class="analytics-empty">No campaign data yet.</td>
+                    </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-</div>
+</section>
+
+{{ chart_labels|json_script:"analyticsChartLabels" }}
+{{ chart_sent|json_script:"analyticsChartSent" }}
+{{ chart_failed|json_script:"analyticsChartFailed" }}
+{{ total_sent|json_script:"analyticsTotalSent" }}
+{{ total_failed|json_script:"analyticsTotalFailed" }}
+
+<style>
+    .analytics-chart-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+        margin: 20px 0;
+    }
+
+    .analytics-chart-panel {
+        min-width: 0;
+    }
+
+    .analytics-chart-frame {
+        position: relative;
+        width: 100%;
+        height: 220px;
+    }
+
+    .analytics-chart-frame canvas {
+        display: block;
+        max-width: 100%;
+    }
+
+    .analytics-campaign-panel {
+        overflow: hidden;
+    }
+
+    .analytics-campaign-table {
+        margin: 0;
+    }
+
+    .analytics-campaign-table th,
+    .analytics-campaign-table td {
+        white-space: nowrap;
+    }
+
+    .analytics-campaign-table td:first-child {
+        max-width: 320px;
+        white-space: normal;
+    }
+
+    .analytics-subject {
+        color: var(--text);
+        font-weight: 500;
+    }
+
+    .analytics-empty {
+        padding: 28px 16px;
+        color: var(--text-2);
+        text-align: center;
+    }
+
+    @media (min-width: 1024px) {
+        .analytics-chart-grid {
+            grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
+        }
+    }
+
+    @media (max-width: 639.98px) {
+        .analytics-campaign-table td:first-child {
+            max-width: none;
+        }
+
+        .analytics-campaign-table tbody td[data-label="Subject"] {
+            justify-content: flex-start;
+            text-align: left;
+        }
+
+        .analytics-campaign-table tbody td[data-label="Subject"]::before {
+            display: none;
+        }
+    }
+</style>
 
 <script>
-    document.addEventListener("turbo:load", function() {
-        if(!document.getElementById('lineChart')) return; // Exit if not on analytics page
+    (function () {
+        if (!window.mailForgeAnalytics) {
+            window.mailForgeAnalytics = {
+                observer: null,
+                themeUpdate: 0
+            };
 
-        Chart.defaults.color = '#8b8fa8';
-        Chart.defaults.font.family = "'Inter', sans-serif";
+            window.destroyAnalyticsCharts = function () {
+                if (!window.Chart) return;
+                Object.keys(Chart.instances).forEach(function (id) {
+                    var chart = Chart.instances[id];
+                    if (chart && ['lineChart', 'donutChart'].indexOf(chart.canvas.id) !== -1) {
+                        chart.destroy();
+                    }
+                });
+            };
 
-        let lineCtx = document.getElementById('lineChart').getContext('2d');
-        let donutCtx = document.getElementById('donutChart').getContext('2d');
+            window.initializeAnalyticsCharts = function () {
+                var lineCanvas = document.getElementById('lineChart');
+                var donutCanvas = document.getElementById('donutChart');
+                if (!lineCanvas || !donutCanvas || !window.Chart) {
+                    window.destroyAnalyticsCharts();
+                    return;
+                }
 
-        // IMPORTANT FIX: Purane charts ko destroy karo agar pehle se bane hain
-        if (Chart.getChart("lineChart")) { Chart.getChart("lineChart").destroy(); }
-        if (Chart.getChart("donutChart")) { Chart.getChart("donutChart").destroy(); }
+                window.destroyAnalyticsCharts();
+                var styles = window.getComputedStyle(document.documentElement);
+                var colors = {
+                    brand: styles.getPropertyValue('--brand').trim(),
+                    ok: styles.getPropertyValue('--ok').trim(),
+                    err: styles.getPropertyValue('--err').trim(),
+                    grid: styles.getPropertyValue('--border-soft').trim(),
+                    text: styles.getPropertyValue('--text-3').trim()
+                };
+                var labels = JSON.parse(document.getElementById('analyticsChartLabels').textContent);
+                var sent = JSON.parse(document.getElementById('analyticsChartSent').textContent);
+                var failed = JSON.parse(document.getElementById('analyticsChartFailed').textContent);
+                var totalSent = JSON.parse(document.getElementById('analyticsTotalSent').textContent);
+                var totalFailed = JSON.parse(document.getElementById('analyticsTotalFailed').textContent);
 
-        // Line Chart Create
-        new Chart(lineCtx, {
-            type: 'line',
-            data: {
-                labels: [{% for d in chart_labels %}"{{ d }}"{% if not forloop.last %},{% endif %}{% endfor %}],
-                datasets: [{
-                    label: 'Sent', data: [{% for v in chart_sent %}{{ v }}{% if not forloop.last %},{% endif %}{% endfor %}],
-                    borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)', tension: 0.4, fill: true, pointBackgroundColor: '#10b981'
-                },{
-                    label: 'Failed', data: [{% for v in chart_failed %}{{ v }}{% if not forloop.last %},{% endif %}{% endfor %}],
-                    borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)', tension: 0.4, fill: true, pointBackgroundColor: '#ef4444'
-                },{
-                    label: 'Opened', data: [{% for v in chart_opened %}{{ v }}{% if not forloop.last %},{% endif %}{% endfor %}],
-                    borderColor: '#0ea5e9', backgroundColor: 'rgba(14,165,233,0.1)', tension: 0.4, fill: true, pointBackgroundColor: '#0ea5e9'
-                }]
-            },
-            options: { responsive: true, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }
-        });
+                new Chart(lineCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Delivered',
+                            data: sent,
+                            borderColor: colors.brand,
+                            backgroundColor: function (ctx) {
+                                var area = ctx.chart.chartArea;
+                                if (!area) return 'transparent';
+                                var g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                                g.addColorStop(0, colors.brand + '33');
+                                g.addColorStop(1, colors.brand + '00');
+                                return g;
+                            },
+                            fill: true,
+                            pointBackgroundColor: colors.brand,
+                            pointBorderColor: colors.brand,
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            tension: 0.35
+                        }, {
+                            label: 'Failed',
+                            data: failed,
+                            borderColor: colors.err,
+                            backgroundColor: 'transparent',
+                            pointBackgroundColor: colors.err,
+                            pointBorderColor: colors.err,
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            tension: 0.35
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        color: colors.text,
+                        font: { family: 'Inter, sans-serif' },
+                        animation: { duration: 1100, easing: 'easeOutQuart' },
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: {
+                                display: true,
+                                position: 'bottom',
+                                labels: { color: colors.text, usePointStyle: true, boxWidth: 7, boxHeight: 7, padding: 16 }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { color: colors.grid, drawOnChartArea: false },
+                                ticks: { color: colors.text, maxRotation: 0, autoSkip: true }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                grid: { color: colors.grid },
+                                ticks: { color: colors.text, precision: 0 }
+                            }
+                        }
+                    }
+                });
 
-        // Donut Chart Create
-        new Chart(donutCtx, {
-            type: 'doughnut',
-            data: { datasets: [{ data: [{{ total_sent }}, {{ total_failed }}], backgroundColor: ['#10b981', '#ef4444'], borderWidth: 0 }] },
-            options: { responsive: true, cutout: '75%' }
-        });
-    });
+                new Chart(donutCanvas, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Delivered', 'Failed'],
+                        datasets: [{
+                            data: [totalSent, totalFailed],
+                            backgroundColor: [colors.ok, colors.err],
+                            borderColor: styles.getPropertyValue('--surface').trim(),
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '72%',
+                        animation: { duration: 1100, easing: 'easeOutQuart', animateRotate: true, animateScale: true },
+                        color: colors.text,
+                        font: { family: 'Inter, sans-serif' },
+                        plugins: {
+                            legend: {
+                                display: true,
+                                position: 'bottom',
+                                labels: { color: colors.text, usePointStyle: true, boxWidth: 7, boxHeight: 7, padding: 16 }
+                            }
+                        }
+                    }
+                });
+            };
+
+            document.addEventListener('turbo:load', window.initializeAnalyticsCharts);
+            document.addEventListener('turbo:before-cache', window.destroyAnalyticsCharts);
+            window.mailForgeAnalytics.observer = new MutationObserver(function () {
+                window.cancelAnimationFrame(window.mailForgeAnalytics.themeUpdate);
+                window.mailForgeAnalytics.themeUpdate = window.requestAnimationFrame(window.initializeAnalyticsCharts);
+            });
+            window.mailForgeAnalytics.observer.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-theme']
+            });
+        }
+
+        window.initializeAnalyticsCharts();
+    })();
 </script>
 {% endblock %}

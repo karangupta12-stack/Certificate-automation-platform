@@ -1,6 +1,7 @@
 # core/urls.py
 from django.urls import path
 from . import views
+from . import certificate_views
 
 urlpatterns = [
     path('', views.landing, name='landing'),
@@ -24,6 +25,57 @@ urlpatterns = [
     path('campaign/failed/<int:campaign_id>/', views.get_failed_emails, name='get_failed_emails'),
     
     path('preview-certificate/', views.preview_certificate, name='preview_certificate'),
+    path('certificates/', certificate_views.certificate_management, name='certificate_management'),
+    path(
+        'certificates/templates/upload/',
+        certificate_views.upload_certificate_template,
+        name='upload_certificate_template',
+    ),
+    path(
+        'certificates/templates/<int:template_id>/preview/',
+        certificate_views.preview_certificate_template,
+        name='preview_certificate_template',
+    ),
+    path(
+        'certificates/templates/<int:template_id>/delete/',
+        certificate_views.delete_certificate_template_view,
+        name='delete_certificate_template',
+    ),
+    path(
+        'certificates/generate/preview/',
+        certificate_views.preview_certificate_generation,
+        name='preview_certificate_generation',
+    ),
+    path(
+        'certificates/generate/',
+        certificate_views.generate_certificates,
+        name='generate_certificates',
+    ),
+    path(
+        'certificates/library/<int:certificate_id>/preview/',
+        certificate_views.preview_generated_certificate,
+        name='preview_generated_certificate',
+    ),
+    path(
+        'certificates/library/<int:certificate_id>/download/',
+        certificate_views.download_generated_certificate,
+        name='download_generated_certificate',
+    ),
+    path(
+        'certificates/library/<int:certificate_id>/delete/',
+        certificate_views.delete_generated_certificate_view,
+        name='delete_generated_certificate',
+    ),
+    path(
+        'certificates/library/delete/',
+        certificate_views.bulk_delete_generated_certificates,
+        name='bulk_delete_generated_certificates',
+    ),
+    path(
+        'certificates/library/export-zip/',
+        certificate_views.export_generated_certificates_zip,
+        name='export_generated_certificates_zip',
+    ),
     
     path('sent-mails/', views.sent_mails, name='sent_mails'),
     path('analytics/', views.analytics, name='analytics'),

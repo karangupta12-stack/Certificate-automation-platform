@@ -1,0 +1,928 @@
+{% extends 'base.html' %}
+
+{% block page_title %}Certificates{% endblock %}
+
+{% block page_actions %}
+    <button type="button" class="button button-primary" data-bs-toggle="modal" data-bs-target="#uploadTemplateModal">Upload template</button>
+{% endblock %}
+
+{% block content %}
+<h1 class="sr-only">Certificate Management</h1>
+<style>
+    .certificate-tabs {
+        margin: 0 0 16px;
+    }
+
+    .certificate-tab-panel[hidden] {
+        display: none !important;
+    }
+
+    .certificate-note {
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        background: var(--sidebar);
+        color: var(--text-2);
+        font-size: 13px;
+    }
+
+    .certificate-generate-layout {
+        display: grid;
+        min-width: 0;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 20px;
+    }
+
+    .certificate-generate-fields {
+        display: grid;
+        min-width: 0;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    .certificate-field label,
+    .certificate-upload-field label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--text);
+        font-size: 12.5px;
+        font-weight: 500;
+    }
+
+    .certificate-position-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .certificate-color-input {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .certificate-names {
+        min-height: 180px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 13px;
+    }
+
+    .certificate-name-count,
+    .certificate-help {
+        color: var(--text-2);
+        font-size: 12px;
+    }
+
+    .certificate-name-count {
+        margin-top: 6px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .certificate-preview-panel {
+        min-width: 0;
+        padding: 14px;
+        border: 1px solid var(--border-soft);
+        border-radius: var(--r-md);
+        background: var(--sidebar);
+    }
+
+    .certificate-preview-image-wrap {
+        display: grid;
+        min-height: 180px;
+        place-items: center;
+        overflow: hidden;
+        border: 1px dashed var(--border);
+        border-radius: var(--r-md);
+        background: var(--surface);
+    }
+
+    #certificateGenerationPreview {
+        display: none;
+        max-width: 100%;
+        max-height: 40vh;
+        object-fit: contain;
+        border-radius: var(--r-sm);
+    }
+
+    .certificate-preview-placeholder {
+        padding: 18px;
+        color: var(--text-3);
+        font-size: 12px;
+        text-align: center;
+    }
+
+    .certificate-preview-error {
+        color: var(--err-text);
+        font-size: 12px;
+    }
+
+    .certificate-generate-submit {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .certificate-table .certificate-primary {
+        min-width: 150px;
+        font-weight: 500;
+    }
+
+    .certificate-table .certificate-meta {
+        color: var(--text-2);
+        font-size: 12px;
+    }
+
+    .certificate-dimensions,
+    .certificate-created {
+        white-space: nowrap;
+    }
+
+    .certificate-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    .certificate-bulk-bar,
+    .certificate-library-filters,
+    .certificate-library-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border-soft);
+    }
+
+    .certificate-library-filters {
+        align-items: flex-end;
+    }
+
+    .certificate-filter-field {
+        min-width: min(100%, 240px);
+        flex: 1 1 240px;
+    }
+
+    .certificate-filter-field .search {
+        position: relative;
+        min-width: min(240px, 100%);
+    }
+
+    .certificate-filter-field .search input {
+        padding-right: 40px;
+    }
+
+    .certificate-filter-field .search .clear {
+        position: absolute;
+        top: 50%;
+        right: 4px;
+        display: grid;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        transform: translateY(-50%);
+        place-items: center;
+        border: 0;
+        border-radius: var(--r-sm);
+        background: transparent;
+        color: var(--text-2);
+        cursor: pointer;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .certificate-filter-field .search.has-value .clear {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .certificate-filter-field .search .clear:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+    .certificate-bulk-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .certificate-select-all-control {
+        display: inline-flex;
+        min-height: 44px;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-2);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .certificate-selected-count,
+    .certificate-pagination-note {
+        color: var(--text-2);
+        font-size: 12px;
+    }
+
+    .certificate-select-cell {
+        width: 48px;
+    }
+
+    .certificate-select-control {
+        width: 20px;
+        height: 20px;
+        margin: 0;
+        vertical-align: middle;
+    }
+
+    .certificate-library-footer {
+        border-top: 1px solid var(--border-soft);
+        border-bottom: 0;
+    }
+
+    .certificate-pagination {
+        display: flex;
+        gap: 8px;
+    }
+
+    .certificate-empty-state {
+        padding: 28px 16px;
+        text-align: center;
+    }
+
+    .certificate-empty-state p {
+        margin: 0 0 12px;
+        color: var(--text-2);
+    }
+
+    .certificate-delete-message {
+        color: var(--text-2);
+    }
+
+    @media (min-width: 768px) {
+        .certificate-generate-fields {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .certificate-position-grid {
+            grid-column: 1 / -1;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        .certificate-field-span {
+            grid-column: 1 / -1;
+        }
+    }
+
+    @media (min-width: 1024px) {
+        .certificate-generate-layout {
+            grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+            align-items: start;
+        }
+
+        .certificate-position-grid {
+            grid-column: 1 / -1;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        .certificate-library-filters {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .certificate-filter-field {
+            width: 100%;
+        }
+
+        .certificate-library-filters .button {
+            width: 100%;
+        }
+
+        .certificate-library-footer {
+            align-items: stretch;
+        }
+    }
+
+    @media (max-width: 639.98px) {
+        .certificate-table.table--stacked-mobile tbody tr {
+            padding: 10px 12px;
+        }
+
+        .certificate-table.table--stacked-mobile tbody td {
+            min-height: 32px;
+            padding: 5px 0;
+            text-align: left;
+        }
+
+        .certificate-table.table--stacked-mobile tbody td[data-label="Actions"] {
+            justify-content: flex-start;
+        }
+
+        .certificate-table.table--stacked-mobile tbody td[data-label="Actions"]::before {
+            display: none;
+        }
+
+        .certificate-library-table.table--stacked-mobile tbody tr {
+            position: relative;
+            padding-left: 44px;
+        }
+
+        .certificate-library-table.table--stacked-mobile tbody td.certificate-select-cell {
+            position: absolute;
+            top: 10px;
+            left: 12px;
+            width: 24px;
+            min-height: 32px;
+            padding: 0;
+        }
+
+        .certificate-library-table.table--stacked-mobile tbody td.certificate-select-cell::before {
+            display: none;
+        }
+
+        .certificate-library-table.table--stacked-mobile tbody td[data-label="Recipient"] {
+            display: block;
+        }
+
+        .certificate-library-table.table--stacked-mobile tbody td[data-label="Recipient"]::before,
+        .certificate-library-table.table--stacked-mobile tbody td[data-label="Template"]::before,
+        .certificate-library-table.table--stacked-mobile tbody td[data-label="Created"]::before {
+            display: inline-block;
+            min-width: 68px;
+        }
+
+        .certificate-library-table.table--stacked-mobile tbody td[data-label="Actions"] {
+            display: block;
+            padding-top: 8px;
+        }
+
+        .certificate-actions {
+            justify-content: flex-start;
+        }
+
+        .certificate-bulk-bar {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .certificate-bulk-actions {
+            width: 100%;
+        }
+
+        .certificate-bulk-actions .button {
+            flex: 1 1 auto;
+        }
+
+        .certificate-library-footer {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .certificate-pagination {
+            width: 100%;
+            justify-content: space-between;
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        .app #uploadTemplateModal.ui-modal.show,
+        .app #certificateDeleteModal.ui-modal.show {
+            display: flex !important;
+            align-items: flex-end;
+        }
+
+        .app #uploadTemplateModal.ui-modal.show .ui-modal-dialog,
+        .app #certificateDeleteModal.ui-modal.show .ui-modal-dialog {
+            min-height: 0;
+            align-items: flex-end;
+        }
+    }
+</style>
+
+{% if generation_error %}
+    <div class="flash-banner danger" role="alert">
+        <span>{{ generation_error }}</span>
+    </div>
+{% endif %}
+
+<nav class="tabs certificate-tabs" aria-label="Certificate management sections" role="tablist">
+    <a href="#generate" id="certificateGenerateTab" role="tab" aria-controls="certificateGeneratePanel" aria-selected="true">Generate</a>
+    <a href="#templates" id="certificateTemplatesTab" role="tab" aria-controls="certificateTemplatesPanel" aria-selected="false">Templates</a>
+    <a href="#library" id="certificateLibraryTab" role="tab" aria-controls="certificateLibraryPanel" aria-selected="false">Library</a>
+</nav>
+
+<section class="certificate-tab-panel" id="certificateGeneratePanel" role="tabpanel" aria-labelledby="certificateGenerateTab">
+    <div class="certificate-note u-mb-3">Certificates made here are saved to the Library. No email is sent.</div>
+    {% if templates %}
+        <form id="certificateGenerateForm" method="post" action="{% url 'generate_certificates' %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="panel certificate-generate-layout">
+                <div class="certificate-generate-fields panel-body">
+                    <div class="certificate-field certificate-field-span">
+                        <label for="generationTemplate">Template</label>
+                        <select class="" id="generationTemplate" name="template_id" required>
+                            {% for template in templates %}
+                                <option value="{{ template.id }}" data-width="{{ template.width }}" data-height="{{ template.height }}">{{ template.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="certificate-help u-mt-1" id="templateDimensions" aria-live="polite"></div>
+                    </div>
+
+                    <div class="certificate-position-grid">
+                        <div class="certificate-field">
+                            <label for="certificateX">X</label>
+                            <input class="" id="certificateX" name="x" type="number" step="any" value="960" required>
+                        </div>
+                        <div class="certificate-field">
+                            <label for="certificateY">Y</label>
+                            <input class="" id="certificateY" name="y" type="number" step="any" value="540" required>
+                        </div>
+                        <div class="certificate-field">
+                            <label for="certificateFontSize">Font size</label>
+                            <input class="" id="certificateFontSize" name="font_size" type="number" min="1" max="512" value="60" required>
+                        </div>
+                        <div class="certificate-field">
+                            <label for="certificateColor">Colour</label>
+                            <input class="certificate-color-input" id="certificateColor" name="color" type="color" required>
+                        </div>
+                    </div>
+
+                    <div class="certificate-field certificate-field-span">
+                        <label for="certificateNames">Names, one per line</label>
+                        <textarea class="names-textarea certificate-names" id="certificateNames" name="names" rows="6" maxlength="52000" placeholder="Enter up to {{ max_certificate_names }} names"></textarea>
+                        <div class="certificate-name-count" id="certificateNameCount" aria-live="polite">0 of {{ max_certificate_names }}</div>
+                    </div>
+
+                    <div class="certificate-field certificate-field-span">
+                        <label for="certificateNamesFile">Or upload a CSV or Excel file</label>
+                        <input class="" id="certificateNamesFile" name="names_file" type="file" accept=".csv,.xlsx,.xlsm,.xls">
+                        <div class="certificate-help u-mt-1">The file needs a mapped Name column and must be no larger than 5 MB.</div>
+                    </div>
+                </div>
+
+                <aside class="certificate-preview-panel">
+                    <div class="certificate-field u-mb-3">
+                        <label for="previewName">Preview name</label>
+                        <input class="" id="previewName" name="preview_name" maxlength="255" value="Preview Recipient">
+                    </div>
+                    <div class="certificate-preview-image-wrap">
+                        <img id="certificateGenerationPreview" class="" alt="Certificate preview">
+                        <span class="certificate-preview-placeholder" id="certificatePreviewPlaceholder">Preview appears here</span>
+                    </div>
+                    <button class="button button-quiet u-mt-3 u-w-100" id="certificatePreviewButton" type="button">Preview</button>
+                    <div class="certificate-preview-error u-mt-2" id="certificatePreviewError" role="alert" aria-live="polite"></div>
+                </aside>
+
+                <div class="certificate-generate-submit panel-body">
+                    <button class="button button-primary" id="generateCertificatesButton" type="submit">Generate 0 certificates</button>
+                    <span class="certificate-help">Up to {{ max_certificate_names }} certificates per request.</span>
+                </div>
+            </div>
+        </form>
+    {% else %}
+        <div class="panel certificate-empty-state">
+            <p>Upload a template before generating certificates.</p>
+            <button type="button" class="button button-primary" data-bs-toggle="modal" data-bs-target="#uploadTemplateModal">Upload template</button>
+        </div>
+    {% endif %}
+</section>
+
+<section class="certificate-tab-panel" id="certificateTemplatesPanel" role="tabpanel" aria-labelledby="certificateTemplatesTab" hidden>
+    <div class="panel">
+        <div class="wrap" style="border: 0; border-radius: 0;">
+            <table class="data-table table--stacked-mobile certificate-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Format</th>
+                        <th scope="col">Size</th>
+                        <th scope="col">Added</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for template in templates %}
+                        <tr>
+                            <td data-label="Name"><span class="certificate-primary">{{ template.name }}</span></td>
+                            <td data-label="Format">{{ template.get_image_format_display }}</td>
+                            <td data-label="Size"><span class="mono">{{ template.width }} × {{ template.height }} px</span></td>
+                            <td data-label="Added" class="certificate-created"><time class="timestamp" datetime="{{ template.created_at|date:'c' }}">{{ template.created_at|date:"M d, Y" }}</time></td>
+                            <td data-label="Actions">
+                                <div class="certificate-actions">
+                                    <a class="button button-quiet button-sm" href="{% url 'preview_certificate_template' template.id %}" target="_blank" rel="noopener">Preview</a>
+                                    <form method="post" action="{% url 'delete_certificate_template' template.id %}" data-confirm-delete="true" data-confirm-message="Delete this certificate template?">
+                                        {% csrf_token %}
+                                        <button class="button button-quiet button-sm danger" type="submit">Delete</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="5">
+                                <div class="certificate-empty-state">
+                                    <p>No templates yet. Upload a reusable certificate image to get started.</p>
+                                    <button type="button" class="button button-primary" data-bs-toggle="modal" data-bs-target="#uploadTemplateModal">Upload template</button>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="certificate-tab-panel" id="certificateLibraryPanel" role="tabpanel" aria-labelledby="certificateLibraryTab" hidden>
+    <div class="panel">
+        <form method="get" action="{% url 'certificate_management' %}" class="certificate-library-filters" id="certificateLibraryFilterForm">
+            <div class="certificate-filter-field certificate-field">
+                <label for="certificateSearch">Search recipient or template</label>
+                <div class="search">
+                    <input class="" id="certificateSearch" name="q" value="{{ search }}" maxlength="100">
+                    <button type="button" class="clear" id="clearCertificateSearch" aria-label="Clear search"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                </div>
+            </div>
+            <div class="certificate-filter-field certificate-field">
+                <label for="certificateTemplateFilter">Filter by template</label>
+                <select class="" id="certificateTemplateFilter" name="template">
+                    <option value="">All templates</option>
+                    {% for template in templates %}
+                        <option value="{{ template.id }}" {% if selected_template == template.id|stringformat:"s" %}selected{% endif %}>{{ template.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button class="button button-quiet" type="submit">Search</button>
+        </form>
+
+        <form id="certificateBulkForm" method="post" data-turbo="false">
+            {% csrf_token %}
+            <div class="certificate-bulk-bar">
+                <div class="certificate-bulk-actions">
+                    <label class="certificate-select-all-control">
+                        <input class="certificate-select-control" id="certificateSelectAll" type="checkbox" aria-label="Select all certificates on this page" {% if not certificates %}disabled{% endif %}>
+                        Select page
+                    </label>
+                    <span class="certificate-selected-count" id="certificateSelectedCount" aria-live="polite">0 selected</span>
+                    <button class="button button-quiet button-sm danger" id="bulkDeleteButton" type="submit" formaction="{% url 'bulk_delete_generated_certificates' %}" data-confirm-delete="true" disabled>Delete selected</button>
+                    <button class="button button-quiet button-sm" id="bulkDownloadButton" type="submit" formaction="{% url 'export_generated_certificates_zip' %}" disabled>Download ZIP</button>
+                </div>
+                <span class="certificate-help">ZIP: up to 50 PDFs and 50 MB.</span>
+            </div>
+        </form>
+
+        <div class="wrap" style="border: 0; border-radius: 0;">
+            <table class="data-table table--stacked-mobile certificate-table certificate-library-table">
+                <thead>
+                    <tr>
+                        <th scope="col" class="certificate-select-cell"><span class="sr-only">Select</span></th>
+                        <th scope="col">Recipient</th>
+                        <th scope="col">Template</th>
+                        <th scope="col">Created</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for certificate in certificates %}
+                        <tr>
+                            <td class="certificate-select-cell">
+                                <input class="certificate-select" type="checkbox" name="certificate_ids" form="certificateBulkForm" value="{{ certificate.id }}" aria-label="Select certificate {{ certificate.id }}">
+                            </td>
+                            <td data-label="Recipient"><span class="certificate-primary">{{ certificate.recipient_name }}</span></td>
+                            <td data-label="Template">{{ certificate.template_name_snapshot|default:"Template unavailable" }}</td>
+                            <td data-label="Created" class="certificate-created"><time class="timestamp" datetime="{{ certificate.created_at|date:'c' }}">{{ certificate.created_at|date:"M d, Y H:i" }}</time></td>
+                            <td data-label="Actions">
+                                <div class="certificate-actions">
+                                    <a class="button button-quiet button-sm" href="{% url 'preview_generated_certificate' certificate.id %}" target="_blank" rel="noopener">Preview</a>
+                                    <a class="button button-quiet button-sm" href="{% url 'download_generated_certificate' certificate.id %}">Download</a>
+                                    <form method="post" action="{% url 'delete_generated_certificate' certificate.id %}" data-confirm-delete="true" data-confirm-message="Delete this saved certificate?">
+                                        {% csrf_token %}
+                                        <button class="button button-quiet button-sm danger" type="submit">Delete</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="5">
+                                <div class="certificate-empty-state">
+                                    <p>No saved certificates match these filters. Generate certificates to add items to the Library.</p>
+                                    <a href="#generate" class="button button-primary certificate-tab-link">Generate certificates</a>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <footer class="certificate-library-footer">
+            <span class="certificate-pagination-note">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} · Select all applies to this page only</span>
+            <nav class="certificate-pagination" aria-label="Certificate library pages">
+                {% if page_obj.has_previous %}
+                    <a class="button button-quiet button-sm" href="?q={{ search|urlencode }}&amp;template={{ selected_template|urlencode }}&amp;page={{ page_obj.previous_page_number }}#library">Previous</a>
+                {% else %}
+                    <span class="button button-quiet button-sm" aria-disabled="true">Previous</span>
+                {% endif %}
+                {% if page_obj.has_next %}
+                    <a class="button button-quiet button-sm" href="?q={{ search|urlencode }}&amp;template={{ selected_template|urlencode }}&amp;page={{ page_obj.next_page_number }}#library">Next</a>
+                {% else %}
+                    <span class="button button-quiet button-sm" aria-disabled="true">Next</span>
+                {% endif %}
+            </nav>
+        </footer>
+    </div>
+</section>
+
+<div class="ui-modal" id="uploadTemplateModal" tabindex="-1" aria-labelledby="uploadTemplateTitle" aria-hidden="true">
+    <div class="ui-modal-dialog">
+        <div class="ui-modal-content">
+            <div class="ui-modal-header">
+                <h2 class="ui-modal-title" id="uploadTemplateTitle">Upload template</h2>
+                <button type="button" class="ui-modal-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" action="{% url 'upload_certificate_template' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="ui-modal-body">
+                    <p class="certificate-help">PNG or JPEG, up to 25 MB. Maximum dimension: 8,000 pixels; maximum total pixels: 24 million.</p>
+                    <div class="certificate-upload-field u-mb-3">
+                        <label for="templateName">Name</label>
+                        <input class="" id="templateName" name="name" maxlength="255" required>
+                    </div>
+                    <div class="certificate-upload-field">
+                        <label for="templateFile">Image</label>
+                        <input class="" id="templateFile" name="template_file" type="file" accept="image/png,image/jpeg" required>
+                    </div>
+                </div>
+                <div class="ui-modal-footer">
+                    <button type="button" class="button button-quiet" data-bs-dismiss="modal">Cancel</button>
+                    <button class="button button-primary" type="submit">Upload template</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="ui-modal" id="certificateDeleteModal" tabindex="-1" aria-labelledby="certificateDeleteTitle" aria-hidden="true">
+    <div class="ui-modal-dialog">
+        <div class="ui-modal-content">
+            <div class="ui-modal-header">
+                <h2 class="ui-modal-title" id="certificateDeleteTitle">Delete selected certificates?</h2>
+                <button type="button" class="ui-modal-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="ui-modal-body">
+                <p class="certificate-delete-message u-mb-0" id="certificateDeleteMessage">This action cannot be undone.</p>
+            </div>
+            <div class="ui-modal-footer">
+                <button type="button" class="button button-quiet" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="button button-quiet danger" id="confirmCertificateDelete">Delete selected</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        if (window.certificateManagementInitialized) return;
+        window.certificateManagementInitialized = true;
+        window.certificateDeleteForms = new WeakSet();
+        window.certificatePendingDelete = null;
+
+        var tabs = {
+            generate: ['certificateGenerateTab', 'certificateGeneratePanel'],
+            templates: ['certificateTemplatesTab', 'certificateTemplatesPanel'],
+            library: ['certificateLibraryTab', 'certificateLibraryPanel']
+        };
+
+        window.activateCertificateTab = function (tabName, updateHash) {
+            var tab = tabs[tabName] ? tabName : 'generate';
+            Object.keys(tabs).forEach(function (name) {
+                var tabElement = document.getElementById(tabs[name][0]);
+                var panel = document.getElementById(tabs[name][1]);
+                if (!tabElement || !panel) return;
+                var active = name === tab;
+                tabElement.classList.toggle('active', active);
+                tabElement.setAttribute('aria-selected', active ? 'true' : 'false');
+                tabElement.setAttribute('tabindex', active ? '0' : '-1');
+                panel.hidden = !active;
+            });
+            if (updateHash && window.location.hash !== '#' + tab) {
+                window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + tab);
+            }
+        };
+
+        window.initializeCertificateManagement = function () {
+            var initialTab = window.location.hash.replace('#', '');
+            window.activateCertificateTab(tabs[initialTab] ? initialTab : 'generate', false);
+
+            var certificateSearch = document.getElementById('certificateSearch');
+            var certificateSearchWrapper = certificateSearch && certificateSearch.closest('.search');
+            var clearCertificateSearch = certificateSearchWrapper && certificateSearchWrapper.querySelector('.clear');
+            if (certificateSearchWrapper && clearCertificateSearch && certificateSearchWrapper.dataset.bound !== 'true') {
+                certificateSearchWrapper.dataset.bound = 'true';
+                certificateSearch.addEventListener('input', function () {
+                    certificateSearchWrapper.classList.toggle('has-value', certificateSearch.value.length > 0);
+                });
+                clearCertificateSearch.addEventListener('click', function () {
+                    certificateSearch.value = '';
+                    certificateSearchWrapper.classList.remove('has-value');
+                    var searchForm = document.getElementById('certificateLibraryFilterForm');
+                    if (searchForm) searchForm.requestSubmit();
+                    certificateSearch.focus();
+                });
+            }
+            if (certificateSearchWrapper) {
+                certificateSearchWrapper.classList.toggle('has-value', certificateSearch.value.length > 0);
+            }
+
+            var textarea = document.getElementById('certificateNames');
+            var nameCount = document.getElementById('certificateNameCount');
+            var generateButton = document.getElementById('generateCertificatesButton');
+            var namesFile = document.getElementById('certificateNamesFile');
+            if (textarea && nameCount && generateButton) {
+                var updateNameCount = function () {
+                    var names = textarea.value.split(/\r?\n/).filter(function (name) { return name.trim() !== ''; });
+                    var count = names.length;
+                    nameCount.textContent = count + ' of {{ max_certificate_names }}';
+                    generateButton.textContent = namesFile && namesFile.files.length && count === 0
+                        ? 'Generate certificates from file'
+                        : 'Generate ' + count + ' certificate' + (count === 1 ? '' : 's');
+                };
+                textarea.oninput = updateNameCount;
+                if (namesFile) namesFile.onchange = updateNameCount;
+                updateNameCount();
+            }
+
+            var templateSelect = document.getElementById('generationTemplate');
+            if (templateSelect) {
+                var xPosition = document.getElementById('certificateX');
+                var yPosition = document.getElementById('certificateY');
+                var dimensions = document.getElementById('templateDimensions');
+                var setTemplateCenter = function () {
+                    var selected = templateSelect.selectedOptions[0];
+                    if (!selected) return;
+                    var width = Number(selected.dataset.width);
+                    var height = Number(selected.dataset.height);
+                    if (Number.isFinite(width) && Number.isFinite(height)) {
+                        xPosition.value = Math.floor(width / 2);
+                        yPosition.value = Math.floor(height / 2);
+                        dimensions.textContent = width + ' × ' + height + ' px';
+                    }
+                };
+                templateSelect.onchange = setTemplateCenter;
+                setTemplateCenter();
+            }
+
+            var previewButton = document.getElementById('certificatePreviewButton');
+            if (previewButton && previewButton.dataset.bound !== 'true') {
+                previewButton.dataset.bound = 'true';
+                previewButton.addEventListener('click', async function () {
+                    var form = document.getElementById('certificateGenerateForm');
+                    var previewImage = document.getElementById('certificateGenerationPreview');
+                    var placeholder = document.getElementById('certificatePreviewPlaceholder');
+                    var previewError = document.getElementById('certificatePreviewError');
+                    previewError.textContent = '';
+                    previewButton.disabled = true;
+                    try {
+                        var formData = new FormData(form);
+                        var response = await fetch("{% url 'preview_certificate_generation' %}", {
+                            method: 'POST',
+                            body: formData,
+                            headers: {'X-Requested-With': 'XMLHttpRequest'}
+                        });
+                        if (!response.ok) throw new Error(await response.text() || 'Preview failed.');
+                        if (window.certificatePreviewUrl) URL.revokeObjectURL(window.certificatePreviewUrl);
+                        window.certificatePreviewUrl = URL.createObjectURL(await response.blob());
+                        previewImage.src = window.certificatePreviewUrl;
+                        previewImage.style.display = 'block';
+                        placeholder.hidden = true;
+                    } catch (error) {
+                        previewError.textContent = error.message || 'Preview failed.';
+                        previewImage.style.display = 'none';
+                        placeholder.hidden = false;
+                    } finally {
+                        previewButton.disabled = false;
+                    }
+                });
+            }
+
+            var selectAll = document.getElementById('certificateSelectAll');
+            var certificateCheckboxes = Array.from(document.querySelectorAll('.certificate-select'));
+            if (selectAll) {
+                selectAll.disabled = certificateCheckboxes.length === 0;
+                var updateSelection = function () {
+                    var selectedCount = certificateCheckboxes.filter(function (checkbox) { return checkbox.checked; }).length;
+                    var allSelected = certificateCheckboxes.length > 0
+                        && certificateCheckboxes.every(function (checkbox) { return checkbox.checked; });
+                    selectAll.checked = allSelected;
+                    selectAll.indeterminate = selectedCount > 0 && !allSelected;
+                    document.getElementById('certificateSelectedCount').textContent = selectedCount + ' selected';
+                    document.getElementById('bulkDeleteButton').disabled = selectedCount === 0;
+                    document.getElementById('bulkDownloadButton').disabled = selectedCount === 0;
+                };
+
+                if (selectAll.dataset.bound !== 'true') {
+                    selectAll.dataset.bound = 'true';
+                    selectAll.addEventListener('change', function () {
+                        certificateCheckboxes.forEach(function (checkbox) {
+                            checkbox.checked = selectAll.checked;
+                        });
+                        updateSelection();
+                    });
+                }
+                certificateCheckboxes.forEach(function (checkbox) {
+                    checkbox.onchange = updateSelection;
+                });
+                updateSelection();
+            }
+
+            var filterForm = document.getElementById('certificateLibraryFilterForm');
+            if (filterForm && filterForm.dataset.bound !== 'true') {
+                filterForm.dataset.bound = 'true';
+                filterForm.addEventListener('submit', function () {
+                    filterForm.action = filterForm.action + '#library';
+                });
+            }
+
+            var confirmButton = document.getElementById('confirmCertificateDelete');
+            if (confirmButton && confirmButton.dataset.bound !== 'true') {
+                confirmButton.dataset.bound = 'true';
+                confirmButton.addEventListener('click', function () {
+                    if (!window.certificatePendingDelete) return;
+                    var pending = window.certificatePendingDelete;
+                    window.certificateDeleteForms.add(pending.form);
+                    window.certificatePendingDelete = null;
+                    pending.form.requestSubmit(pending.submitter);
+                });
+            }
+        };
+
+        document.addEventListener('click', function (event) {
+            var tabLink = event.target.closest('.certificate-tabs a, .certificate-tab-link');
+            if (!tabLink) return;
+            var tabName = tabLink.getAttribute('href').replace('#', '');
+            if (!tabs[tabName]) return;
+            event.preventDefault();
+            window.activateCertificateTab(tabName, true);
+        });
+
+        window.addEventListener('hashchange', function () {
+            var tabName = window.location.hash.replace('#', '');
+            window.activateCertificateTab(tabs[tabName] ? tabName : 'generate', false);
+        });
+
+        document.addEventListener('submit', function (event) {
+            var form = event.target;
+            var bulkForm = document.getElementById('certificateBulkForm');
+            var submitter = event.submitter;
+
+            if (form === bulkForm && !window.certificateDeleteForms.has(form)) {
+                var selected = document.querySelectorAll('.certificate-select:checked');
+                if (!selected.length) {
+                    event.preventDefault();
+                    alert('Select at least one certificate.');
+                    return;
+                }
+            }
+
+            var requiresConfirmation = (submitter && submitter.dataset.confirmDelete)
+                || form.dataset.confirmDelete;
+            if (!requiresConfirmation || window.certificateDeleteForms.has(form)) return;
+
+            event.preventDefault();
+            var isBulkDelete = form === bulkForm;
+            window.certificatePendingDelete = {form: form, submitter: submitter};
+            document.getElementById('certificateDeleteTitle').textContent =
+                isBulkDelete ? 'Delete selected certificates?' : 'Delete certificate?';
+            document.getElementById('certificateDeleteMessage').textContent =
+                form.dataset.confirmMessage || (isBulkDelete
+                    ? 'Delete ' + document.querySelectorAll('.certificate-select:checked').length + ' selected certificates? This action cannot be undone.'
+                    : 'This action cannot be undone.');
+            document.getElementById('confirmCertificateDelete').textContent =
+                isBulkDelete ? 'Delete selected' : 'Delete certificate';
+            var modalElement = document.getElementById('certificateDeleteModal');
+            (window.MailForgeModal.getInstance(modalElement) || new window.MailForgeModal(modalElement)).show();
+        });
+
+        document.addEventListener('turbo:load', window.initializeCertificateManagement);
+        document.addEventListener('turbo:before-cache', function () {
+            if (window.certificatePreviewUrl) {
+                URL.revokeObjectURL(window.certificatePreviewUrl);
+                window.certificatePreviewUrl = null;
+            }
+        });
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', window.initializeCertificateManagement, { once: true });
+        } else {
+            window.initializeCertificateManagement();
+        }
+    }());
+</script>
+{% endblock %}

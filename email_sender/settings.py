@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from django.core.exceptions import ImproperlyConfigured
 
 load_dotenv()
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -27,8 +28,6 @@ SECRET_KEY = 'django-insecure-@z!%@8o1t9-1aav)4p)!49fb5^h&)burc0ba7##65a-jqt#1&0
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
-
-ALLOWED_HOSTS = []
 
 
 # Application definition
@@ -123,6 +122,36 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+if os.name == 'nt':
+    _certificate_storage_parent = Path(
+        os.getenv('LOCALAPPDATA', str(Path.home() / 'AppData' / 'Local'))
+    )
+else:
+    _certificate_storage_parent = BASE_DIR.parent
+
+CERTIFICATE_PRIVATE_ROOT = Path(
+    os.getenv(
+        'CERTIFICATE_PRIVATE_ROOT',
+        str(_certificate_storage_parent / 'email_sender' / 'certificate_private'),
+    )
+).expanduser().resolve()
+
+_private_storage_public_roots = [BASE_DIR]
+for _public_root_name in ('STATIC_ROOT', 'MEDIA_ROOT'):
+    _public_root = globals().get(_public_root_name)
+    if _public_root:
+        _private_storage_public_roots.append(Path(_public_root).resolve())
+
+if any(
+    CERTIFICATE_PRIVATE_ROOT == root
+    or root in CERTIFICATE_PRIVATE_ROOT.parents
+    or CERTIFICATE_PRIVATE_ROOT in root.parents
+    for root in _private_storage_public_roots
+):
+    raise ImproperlyConfigured(
+        'CERTIFICATE_PRIVATE_ROOT must be outside the project and public storage roots.'
+    )
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
@@ -134,7 +163,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.getenv('SECRET_KEY')
 DEBUG = os.getenv('DEBUG') == 'True'
-ALLOWED_HOSTS = ['karangupta.pythonanywhere.com', '127.0.0.1']
+ALLOWED_HOSTS = ['karangupta.pythonanywhere.com', '127.0.0.1', '172.16.184.89']
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'

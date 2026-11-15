@@ -2,6 +2,13 @@ import uuid
 
 from django.db import models
 
+from .storage import (
+    certificate_generated_pdf_upload_to,
+    certificate_private_storage,
+    certificate_template_upload_to,
+)
+
+
 class Recipient(models.Model):
     name = models.CharField(max_length=255, blank=True)
     college = models.CharField(max_length=255, blank=True)
@@ -82,3 +89,44 @@ class ScheduledCampaign(models.Model):
 
     def __str__(self):
         return f'{self.campaign.subject} ({self.status})'
+
+
+class CertificateTemplate(models.Model):
+    class ImageFormat(models.TextChoices):
+        PNG = 'PNG', 'PNG'
+        JPEG = 'JPEG', 'JPEG'
+
+    name = models.CharField(max_length=255, db_index=True)
+    template_file = models.ImageField(
+        storage=certificate_private_storage,
+        upload_to=certificate_template_upload_to,
+    )
+    image_format = models.CharField(max_length=5, choices=ImageFormat.choices)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name
+
+
+class GeneratedCertificate(models.Model):
+    recipient_name = models.CharField(max_length=255, db_index=True)
+    template = models.ForeignKey(
+        CertificateTemplate,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='generated_certificates',
+    )
+    template_name_snapshot = models.CharField(max_length=255, blank=True)
+    pdf_file = models.FileField(
+        storage=certificate_private_storage,
+        upload_to=certificate_generated_pdf_upload_to,
+    )
+    generation_settings = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    def __str__(self):
+        return self.recipient_name

@@ -1,284 +1,144 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MailSender | Mailer System</title>
-    
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
-    
-    <script type="module" src="https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.3/dist/turbo.es2017-umd.js"></script>
-    
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-
-    <style>
-        *, *::before, *::after { box-sizing: border-box; }
-        html, body { max-width: 100%; }
-        :root {
-            --bg-body: #f8fafc;
-            --bg-sidebar: #0f172a;
-            --sidebar-hover: #1e293b;
-            --text-main: #0f172a;
-            --text-muted: #64748b;
-            --border-color: #e2e8f0;
-            --primary-blue: #4f46e5;
-            --success: #10b981;
-            --danger: #ef4444;
-            --warning: #f59e0b;
-        }
-
-        body { font-family: 'Inter', sans-serif; background-color: var(--bg-body); color: var(--text-main); margin: 0; }
-        h1, h2, h3, h4, h5, h6, .brand-text { font-family: 'Outfit', sans-serif; }
-        img, canvas, svg { max-width: 100%; }
-        button, a, input, select, textarea { max-width: 100%; }
-
-        /* --- SIDEBAR --- */
-        .sidebar {
-            width: 250px; height: 100vh; background-color: var(--bg-sidebar); position: fixed;
-            top: 0; left: 0; display: flex; flex-direction: column; z-index: 1040;
-            overflow-y: auto;
-        }
-        .brand-area {
-            padding: 24px; display: flex; align-items: center; gap: 12px; color: white; text-decoration: none; font-size: 20px; font-weight: 600; border-bottom: 1px solid rgba(255,255,255,0.05); margin-bottom: 15px;
-        }
-        .brand-icon { background: var(--primary-blue); color: white; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
-        .nav-category { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #64748b; padding: 10px 24px; margin-top: 10px; font-weight: 600; }
-        .nav-link { color: #94a3b8; padding: 10px 24px; display: flex; align-items: center; gap: 12px; text-decoration: none; font-size: 14.5px; margin: 4px 16px; border-radius: 8px; transition: all 0.2s; font-weight: 500; }
-        .nav-link:hover { color: white; background: var(--sidebar-hover); }
-        .nav-link.active { background: var(--primary-blue); color: white; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3); }
-        
-        .admin-profile { margin-top: auto; padding: 20px 24px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; align-items: center; gap: 12px; color: white; }
-        .admin-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--primary-blue); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 14px; }
-
-        /* --- TOP HEADER --- */
-        .top-header {
-            margin-left: 250px; height: 70px; background: white; border-bottom: 1px solid var(--border-color);
-            display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 40px; position: sticky; top: 0; z-index: 999;
-        }
-        .breadcrumbs { font-size: 14px; color: var(--text-muted); font-weight: 500; }
-        .header-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
-        .icon-btn { background: none; border: 1px solid var(--border-color); color: var(--text-muted); width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: 0.2s; cursor: pointer; }
-        .icon-btn:hover { background: var(--bg-body); color: var(--text-main); }
-        .btn-new-email { background: var(--primary-blue); color: white; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 8px; text-decoration: none; transition: 0.2s; }
-        .btn-new-email:hover { background: #4338ca; color: white; }
-
-        /* --- MAIN CONTENT & SHARED CSS FOR ALL PAGES --- */
-        .main-content { margin-left: 250px; padding: 40px; min-height: calc(100vh - 70px); width: calc(100% - 250px); min-width: 0; }
-        .turbo-progress-bar { height: 3px; background-color: var(--primary-blue); }
-
-        /* Page Headers */
-        .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
-        .page-header-title { font-size: 28px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; font-family: 'Outfit', sans-serif;}
-        .page-header-sub { font-size: 14px; color: var(--text-muted); margin: 0; }
-
-        /* Cards */
-        .card { background: white; border: 1px solid var(--border-color); border-radius: 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.02); margin-bottom: 24px; }
-        .card-header { background: transparent; border-bottom: 1px solid var(--border-color); padding: 16px 24px; font-weight: 600; font-size: 15px; color: var(--text-main); }
-        .card-body { padding: 24px; }
-
-        /* KPI Boxes */
-        .kpi { background: white; border: 1px solid var(--border-color); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; height: 100%; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
-        .kpi-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; margin-bottom: 16px; }
-        .kpi-val { font-size: 32px; font-weight: 700; color: var(--text-main); font-family: 'Outfit', sans-serif; line-height: 1; margin-bottom: 8px; }
-        .kpi-lbl { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
-        
-        /* KPI Colors */
-        .purple { background: #eef2ff; color: #4f46e5; }
-        .green { background: #dcfce3; color: #10b981; }
-        .red { background: #fee2e2; color: #ef4444; }
-        .blue { background: #e0f2fe; color: #0ea5e9; }
-
-        /* Tables */
-        .table-responsive { border-radius: 0 0 16px 16px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
-        .table-responsive > .table { min-width: 680px; }
-        .table th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; padding: 16px 24px; background: #f8fafc; border-bottom: 1px solid var(--border-color); }
-        .table td { padding: 16px 24px; vertical-align: middle; border-bottom: 1px solid var(--border-color); font-size: 14px; }
-
-        /* Status Pills */
-        .status-pill { padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
-        .status-pill.success { background: #dcfce3; color: #166534; }
-        .status-pill.warning { background: #fef3c7; color: #92400e; }
-        .status-pill.danger { background: #fee2e2; color: #991b1b; }
-
-        /* Forms */
-        .form-label { font-size: 13px; font-weight: 600; color: var(--text-main); margin-bottom: 8px; }
-        .form-control, .form-select { border-radius: 8px; border: 1px solid var(--border-color); padding: 10px 14px; font-size: 14px; box-shadow: none !important; }
-        .form-control:focus, .form-select:focus { border-color: var(--primary-blue); }
-        .btn-primary { background: var(--primary-blue); border: none; padding: 10px 20px; border-radius: 8px; font-weight: 500; }
-        .btn-primary:hover { background: #4338ca; }
-        .page-actions { flex-wrap: wrap; align-items: center; }
-        .search-control input { width: 280px; }
-        .mobile-menu-button, .sidebar-overlay { display: none; }
-
-        @media (max-width: 1199.98px) {
-            .top-header { padding: 0 24px; }
-            .main-content { padding: 28px 24px; }
-        }
-
-        @media (max-width: 767.98px) {
-            .sidebar {
-                width: min(280px, 86vw);
-                transform: translateX(-100%);
-                transition: transform .2s ease;
-                box-shadow: 12px 0 30px rgba(15, 23, 42, .2);
-            }
-            body.sidebar-open .sidebar { transform: translateX(0); }
-            .sidebar-overlay {
-                position: fixed; inset: 0; z-index: 1030;
-                background: rgba(15, 23, 42, .48);
-            }
-            body.sidebar-open .sidebar-overlay { display: block; }
-            .mobile-menu-button {
-                display: inline-flex; align-items: center; justify-content: center;
-                flex: 0 0 40px; width: 40px; height: 40px;
-                border: 1px solid var(--border-color); border-radius: 10px;
-                background: white; color: var(--text-main); font-size: 20px;
-            }
-            .top-header {
-                margin-left: 0; width: 100%; height: auto; min-height: 64px;
-                padding: 12px 16px; gap: 12px;
-            }
-            .breadcrumbs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .header-actions { gap: 8px; }
-            .header-actions .icon-btn { display: none; }
-            .btn-new-email { padding: 8px 10px; font-size: 13px; white-space: nowrap; }
-            .main-content { margin-left: 0; width: 100%; padding: 24px 16px; }
-            .page-header { align-items: flex-start; gap: 14px; }
-            .page-header-title { font-size: 24px; }
-            .page-header-sub { line-height: 1.45; }
-            .page-header > :last-child { width: 100%; }
-            .page-header > :last-child > * { max-width: 100%; }
-            .page-actions { align-items: stretch; flex-direction: column; }
-            .page-actions .search-control,
-            .page-actions .search-control input,
-            .page-actions > .btn,
-            .page-actions > form,
-            .page-actions > form .btn { width: 100% !important; }
-            .contacts-card-header { flex-wrap: wrap; gap: 12px; }
-            .contacts-card-header .contacts-search { width: 100% !important; }
-            .card-header, .card-body { padding: 16px; }
-            .kpi { padding: 18px; }
-            .kpi-val { font-size: 28px; }
-            .table-responsive { margin: 0; }
-            .table th, .table td { padding: 12px 14px; white-space: nowrap; }
-            .table-responsive > .table { min-width: 760px; }
-            .form-control, .form-select { max-width: 100%; }
-        }
-
-        @media (max-width: 380px) {
-            .main-content { padding-left: 12px; padding-right: 12px; }
-            .top-header { padding-left: 12px; padding-right: 12px; }
-            .btn-new-email { font-size: 12px; }
-        }
-    </style>
-</head>
-<body>
-
-    <div class="sidebar">
-        <a href="{% url 'dashboard' %}" class="brand-area" data-turbo="false">
-            <div class="brand-icon"><i class="bi bi-envelope-paper-fill"></i></div>
-            <div style="line-height: 1.1;">
-                <div class="brand-text">MailSender</div>
-                <div style="font-size: 10px; color: #94a3b8; font-weight: 400; font-family: 'Inter', sans-serif;">MAILER SYSTEM</div>
-            </div>
-        </a>
-
-        <div class="nav-category">Main</div>
-        <a href="{% url 'dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
-            <i class="bi bi-grid-1x2-fill"></i> Dashboard
-        </a>
-        <a href="{% url 'compose_email' %}" class="nav-link {% if request.resolver_match.url_name == 'compose_email' %}active{% endif %}" data-turbo="false">
-            <i class="bi bi-pencil-square"></i> Compose
-        </a>
-
-        <div class="nav-category">Manage</div>
-        <a href="{% url 'sent_mails' %}" class="nav-link {% if request.resolver_match.url_name == 'sent_mails' %}active{% endif %}">
-            <i class="bi bi-send-fill"></i> Sent Mails
-        </a>
-        <a href="{% url 'manage_contacts' %}" class="nav-link {% if request.resolver_match.url_name == 'manage_contacts' %}active{% endif %}">
-            <i class="bi bi-people-fill"></i> Recipients
-        </a>
-        <a href="{% url 'analytics' %}" class="nav-link {% if request.resolver_match.url_name == 'analytics' %}active{% endif %}">
-            <i class="bi bi-bar-chart-line-fill"></i> Analytics
-        </a>
-        <a href="{% url 'scheduled_campaigns' %}" class="nav-link {% if request.resolver_match.url_name == 'scheduled_campaigns' %}active{% endif %}">
-            <i class="bi bi-calendar2-week-fill"></i> Scheduled Campaigns
-        </a>
-
-        <div class="nav-category">System</div>
-        <a href="{% url 'settings_page' %}" class="nav-link {% if request.resolver_match.url_name == 'settings_page' %}active{% endif %}">
-            <i class="bi bi-gear-fill"></i> Settings
-        </a>
-
-        <div class="admin-profile">
-            <div class="admin-avatar">A</div>
-            <div style="line-height: 1.2;">
-                <div style="font-size: 14px; font-weight: 600;">Karan</div>
-                <div style="font-size: 12px; color: #94a3b8;">Administrator</div>
-            </div>
-        </div>
-    </div>
-    <div class="sidebar-overlay" data-sidebar-close></div>
-
-    <div class="top-header">
-        <button type="button" class="mobile-menu-button" aria-label="Open navigation" aria-expanded="false" data-sidebar-toggle>
-            <i class="bi bi-list"></i>
-        </button>
-        <div class="breadcrumbs">
-            MailSender &nbsp;/&nbsp; <strong class="text-capitalize" style="color: var(--text-main);">
-                {% if request.resolver_match.url_name == 'dashboard' %}Dashboard
-                {% elif request.resolver_match.url_name == 'compose_email' %}Compose Email
-                {% elif request.resolver_match.url_name == 'sent_mails' %}Sent Mails
-                {% elif request.resolver_match.url_name == 'manage_contacts' %}Manage Contacts
-                {% elif request.resolver_match.url_name == 'analytics' %}Analytics
-                {% elif request.resolver_match.url_name == 'scheduled_campaigns' %}Scheduled Campaigns
-                {% elif request.resolver_match.url_name == 'settings_page' %}Settings
-                {% else %}System
-                {% endif %}
-            </strong>
-        </div>
-        <div class="header-actions">
-            <button class="icon-btn"><i class="bi bi-bell"></i></button>
-            <a href="{% url 'compose_email' %}" class="btn-new-email" data-turbo="false">
-                <i class="bi bi-plus-lg"></i> New Email
-            </a>
-        </div>
-    </div>
-
-    <div class="main-content">
-        {% if messages %}
-            {% for message in messages %}
-                <div class="alert alert-{{ message.tags }} alert-dismissible fade show border-0 shadow-sm" style="border-radius: 12px; background: white; border-left: 4px solid var(--primary-blue) !important;">
-                    {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            {% endfor %}
-        {% endif %}
-        
-        {% block content %}{% endblock %}
-    </div>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <title>MailForge | Email workspace</title>
+    <meta name="author" content="Karan Gupta">
+    <meta name="color-scheme" content="light dark">
     <script>
         (function () {
-            var toggle = document.querySelector('[data-sidebar-toggle]');
-            var closeTargets = document.querySelectorAll('[data-sidebar-close], .sidebar .nav-link, .sidebar .brand-area');
-            if (!toggle) return;
-            function closeSidebar() {
-                document.body.classList.remove('sidebar-open');
-                toggle.setAttribute('aria-expanded', 'false');
+            try {
+                var theme = window.localStorage.getItem('mailforge-theme');
+                if (theme === 'light' || theme === 'dark') {
+                    document.documentElement.dataset.theme = theme;
+                }
+            } catch (error) {
+                // System preference remains the default when storage is unavailable.
             }
-            toggle.addEventListener('click', function () {
-                var open = document.body.classList.toggle('sidebar-open');
-                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-            });
-            closeTargets.forEach(function (target) { target.addEventListener('click', closeSidebar); });
-            window.addEventListener('resize', function () {
-                if (window.innerWidth > 767) closeSidebar();
-            });
         }());
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'core/css/app.css' %}">
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.3/dist/turbo.es2017-umd.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="app">
+        <aside class="app-sidebar sidebar" id="app-sidebar" data-sidebar aria-label="Main navigation">
+            <a href="{% url 'dashboard' %}" class="brand-area">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M4 6.5h16v11H4z"></path>
+                        <path d="m4.5 7 7.5 6 7.5-6"></path>
+                    </svg>
+                </span>
+                <span class="brand-text">MailForge</span>
+            </a>
+
+            <nav class="nav-groups" aria-label="Workspace">
+                <div class="nav-category">Main</div>
+                <a href="{% url 'dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1"></rect></svg>
+                    Dashboard
+                </a>
+                <a href="{% url 'compose_email' %}" class="nav-link {% if request.resolver_match.url_name == 'compose_email' %}active{% endif %}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10"></path><path d="M8 9h5M8 13h3"></path><path d="m14 17 6.5-6.5a1.8 1.8 0 0 1 2.5 2.5L16.5 20 13 21z"></path></svg>
+                    Compose
+                </a>
+                <a href="{% url 'manage_contacts' %}" class="nav-link {% if request.resolver_match.url_name == 'manage_contacts' %}active{% endif %}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20zM16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 4.8V20h-3"></path></svg>
+                    Contacts
+                </a>
+
+                <div class="nav-category">Campaigns</div>
+                <a href="{% url 'sent_mails' %}" class="nav-link {% if request.resolver_match.url_name == 'sent_mails' %}active{% endif %}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.5-7-7-3.5z"></path><path d="M10 14 21 3"></path></svg>
+                    Sent
+                </a>
+                <a href="{% url 'scheduled_campaigns' %}" class="nav-link {% if request.resolver_match.url_name == 'scheduled_campaigns' %}active{% endif %}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18M12 14v3l2 1"></path></svg>
+                    Scheduled
+                </a>
+                <a href="{% url 'analytics' %}" class="nav-link {% if request.resolver_match.url_name == 'analytics' %}active{% endif %}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h17"></path><path d="m7 15 4-4 3 2 6-7"></path></svg>
+                    Analytics
+                </a>
+
+                <div class="nav-category">Certificates</div>
+                <a href="{% url 'certificate_management' %}" class="nav-link {% if request.resolver_match.url_name == 'certificate_management' %}active{% endif %}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 14.5 5l3.2-.1.9 3.1 2.4 2-1.2 3 1.2 3-2.4 2-.9 3.1-3.2-.1L12 21l-2.5-2-3.2.1-.9-3.1-2.4-2 1.2-3-1.2-3 2.4-2 .9-3.1 3.2.1z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                    Templates &amp; library
+                </a>
+
+                <div class="nav-category">Workspace</div>
+                <a href="{% url 'settings_page' %}" class="nav-link {% if request.resolver_match.url_name == 'settings_page' %}active{% endif %}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"></path><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"></path></svg>
+                    Email settings
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">
+                    <svg class="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
+                    <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"></path></svg>
+                    <span data-theme-label>Light theme</span>
+                </button>
+                <div class="admin-profile">
+                    <span class="admin-avatar" aria-hidden="true">K</span>
+                    <span class="admin-name">Karan</span>
+                </div>
+                <div class="credit">Developed by <strong>Karan Gupta</strong></div>
+            </div>
+        </aside>
+
+        <button type="button" class="sidebar-overlay" data-sidebar-close aria-label="Close navigation" tabindex="-1"></button>
+
+        <div class="app-main">
+            <header class="top-header">
+                <button type="button" class="mobile-menu-button" data-sidebar-toggle aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div class="breadcrumbs">
+                    {% block page_title %}{% if request.resolver_match.url_name == 'dashboard' %}Dashboard
+                    {% elif request.resolver_match.url_name == 'compose_email' %}Compose
+                    {% elif request.resolver_match.url_name == 'sent_mails' %}Sent
+                    {% elif request.resolver_match.url_name == 'manage_contacts' %}Contacts
+                    {% elif request.resolver_match.url_name == 'analytics' %}Analytics
+                    {% elif request.resolver_match.url_name == 'scheduled_campaigns' %}Scheduled
+                    {% elif request.resolver_match.url_name == 'certificate_management' %}Templates &amp; library
+                    {% elif request.resolver_match.url_name == 'settings_page' %}Email settings
+                    {% else %}Workspace
+                    {% endif %}{% endblock %}
+                </div>
+                <div class="header-actions">
+                    {% block page_actions %}
+                    <a href="{% url 'compose_email' %}" class="button button-primary button-new-email">
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path></svg>
+                        New email
+                    </a>
+                    {% endblock %}
+                </div>
+            </header>
+
+            <main class="main-content">
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="flash-banner {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
+                            <span>{{ message }}</span>
+                            <button type="button" class="flash-dismiss" data-flash-dismiss aria-label="Dismiss message">&times;</button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+
+    <script src="{% static 'core/js/shell.js' %}"></script>
+    <script src="{% static 'core/js/motion-plus.js' %}" defer></script>
 </body>
 </html>
