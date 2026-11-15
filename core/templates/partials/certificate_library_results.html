@@ -1,0 +1,76 @@
+<form id="certificateBulkForm" method="post" data-turbo="false">
+    {% csrf_token %}
+    <div class="certificate-bulk-bar">
+        <div class="certificate-bulk-actions">
+            <label class="certificate-select-all-control">
+                <input class="certificate-select-control" id="certificateSelectAll" type="checkbox" aria-label="Select all certificates on this page" {% if not certificates %}disabled{% endif %}>
+                Select page
+            </label>
+            <span class="certificate-selected-count" id="certificateSelectedCount" aria-live="polite">0 selected</span>
+            <button class="button button-quiet button-sm danger" id="bulkDeleteButton" type="submit" formaction="{% url 'bulk_delete_generated_certificates' %}" data-confirm-delete="true" disabled>Delete selected</button>
+            <button class="button button-quiet button-sm" id="bulkDownloadButton" type="submit" formaction="{% url 'export_generated_certificates_zip' %}" disabled>Download ZIP</button>
+        </div>
+        <span class="certificate-help">ZIP: up to 50 PDFs and 50 MB.</span>
+    </div>
+</form>
+
+<div class="wrap" style="border: 0; border-radius: 0;">
+    <table class="data-table table--stacked-mobile certificate-table certificate-library-table">
+        <thead>
+            <tr>
+                <th scope="col" class="certificate-select-cell"><span class="sr-only">Select</span></th>
+                <th scope="col">Recipient</th>
+                <th scope="col">Template</th>
+                <th scope="col">Created</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for certificate in certificates %}
+                <tr>
+                    <td class="certificate-select-cell">
+                        <input class="certificate-select" type="checkbox" name="certificate_ids" form="certificateBulkForm" value="{{ certificate.id }}" aria-label="Select certificate {{ certificate.id }}">
+                    </td>
+                    <td data-label="Recipient"><span class="certificate-primary">{{ certificate.recipient_name }}</span></td>
+                    <td data-label="Template">{{ certificate.template_name_snapshot|default:"Template unavailable" }}</td>
+                    <td data-label="Created" class="certificate-created"><time class="timestamp" datetime="{{ certificate.created_at|date:'c' }}">{{ certificate.created_at|date:"M d, Y H:i" }}</time></td>
+                    <td data-label="Actions">
+                        <div class="certificate-actions">
+                            <a class="button button-quiet button-sm" href="{% url 'preview_generated_certificate' certificate.id %}" target="_blank" rel="noopener">Preview</a>
+                            <a class="button button-quiet button-sm" href="{% url 'download_generated_certificate' certificate.id %}">Download</a>
+                            <form method="post" action="{% url 'delete_generated_certificate' certificate.id %}" data-confirm-delete="true" data-confirm-message="Delete this saved certificate?">
+                                {% csrf_token %}
+                                <button class="button button-quiet button-sm danger" type="submit">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="5">
+                        <div class="certificate-empty-state">
+                            <p>No saved certificates match these filters. Generate certificates to add items to the Library.</p>
+                            <a href="#generate" class="button button-primary certificate-tab-link">Generate certificates</a>
+                        </div>
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<footer class="certificate-library-footer">
+    <span class="certificate-pagination-note">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} · Select all applies to this page only</span>
+    <nav class="certificate-pagination" aria-label="Certificate library pages">
+        {% if page_obj.has_previous %}
+            <a class="button button-quiet button-sm" href="?q={{ search|urlencode }}&amp;template={{ selected_template|urlencode }}&amp;page={{ page_obj.previous_page_number }}#library">Previous</a>
+        {% else %}
+            <span class="button button-quiet button-sm" aria-disabled="true">Previous</span>
+        {% endif %}
+        {% if page_obj.has_next %}
+            <a class="button button-quiet button-sm" href="?q={{ search|urlencode }}&amp;template={{ selected_template|urlencode }}&amp;page={{ page_obj.next_page_number }}#library">Next</a>
+        {% else %}
+            <span class="button button-quiet button-sm" aria-disabled="true">Next</span>
+        {% endif %}
+    </nav>
+</footer>

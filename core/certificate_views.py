@@ -89,6 +89,13 @@ def _management_page(request, *, status=200, extra_context=None):
     }
     if extra_context:
         context.update(extra_context)
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return render(
+            request,
+            'partials/certificate_library_results.html',
+            context,
+            status=status,
+        )
     return render(
         request,
         'certificate_management.html',

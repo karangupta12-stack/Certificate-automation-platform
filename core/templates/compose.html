@@ -324,6 +324,10 @@
         cursor: pointer;
     }
 
+    .compose-recipient-row[hidden] {
+        display: none !important;
+    }
+
     .compose-recipient-row:last-child {
         border-bottom: 0;
     }
@@ -619,6 +623,7 @@
                         {% empty %}
                             <p class="compose-no-recipients u-mb-0">No contacts yet. Import contacts before sending.</p>
                         {% endfor %}
+                        <p class="compose-no-recipients u-mb-0" id="recipientSearchEmpty" hidden>No recipients found.</p>
                     </div>
                 </section>
             </aside>
@@ -988,10 +993,19 @@
             if (search && searchWrapper && clearSearch && searchWrapper.dataset.bound !== 'true') {
                 searchWrapper.dataset.bound = 'true';
                 search.addEventListener('input', function () {
-                    var query = this.value.trim().toLocaleLowerCase();
-                    document.querySelectorAll('.compose-recipient-row').forEach(function (row) {
-                        row.hidden = query !== '' && !row.textContent.toLocaleLowerCase().includes(query);
+                    var query = this.value.trim().toLowerCase();
+                    var rows = document.querySelectorAll('.compose-recipient-row');
+                    var matchingRows = 0;
+                    rows.forEach(function (row) {
+                        var name = row.querySelector('.compose-recipient-name');
+                        var email = row.querySelector('.compose-recipient-email');
+                        var searchableText = ((name && name.textContent) || '') + ' ' + ((email && email.textContent) || '');
+                        var matches = query === '' || searchableText.toLowerCase().includes(query);
+                        row.hidden = !matches;
+                        if (matches) matchingRows++;
                     });
+                    var emptyMessage = document.getElementById('recipientSearchEmpty');
+                    if (emptyMessage) emptyMessage.hidden = rows.length === 0 || matchingRows > 0;
                     searchWrapper.classList.toggle('has-value', this.value.length > 0);
                 });
                 clearSearch.addEventListener('click', function () {
