@@ -1,12 +1,12 @@
 import uuid
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
-from django.urls import reverse
 from rest_framework.test import APIClient
 
-from .models import EmailCampaign, EmailLog
 
+from django.test import TestCase, Client
+from django.urls import reverse
+from core.models import MailSettings, EmailCampaign, Recipient, EmailLog
 
 User = get_user_model()
 
@@ -192,3 +192,73 @@ class DRFAuthTests(TestCase):
             format='json',
         )
         self.assertEqual(after_logout.status_code, 401)
+
+
+class CrossUserIsolationTests(TestCase):
+    def setUp(self):
+        self.user_a = User.objects.create_user(
+            username="user_a", email="a@example.com", password="StrongPassword123!"
+        )
+        self.user_b = User.objects.create_user(
+            username="user_b", email="b@example.com", password="StrongPassword123!"
+        )
+
+        self.settings_a = MailSettings.objects.create(
+            user=self.user_a, email_user="sender_a@example.com"
+        )
+        self.settings_a.set_password("super-secret-app-pass")
+        self.settings_a.save()
+
+        self.campaign_a = EmailCampaign.objects.create(
+            user=self.user_a,
+            subject="User A Campaign",
+        )
+        self.recipient_a = Recipient.objects.create(
+            user=self.user_a,
+            name="Alice",
+            email="alice@example.com",
+        )
+        self.log_a = EmailLog.objects.create(
+            campaign=self.campaign_a,
+            recipient_name="Alice",
+            recipient_email="alice@example.com",
+            status="Sent",
+        )
+
+        self.client_b = Client()
+        self.client_b.login(username="user_b", password="StrongPassword123!")
+
+    def test_password_encryption_round_trip(self):
+        refreshed = MailSettings.objects.get(user=self.user_a)
+        self.assertNotIn("super-secret-app-pass", refreshed.encrypted_password)
+        self.assertEqual(refreshed.get_password(), "super-secret-app-pass")
+
+    def test_user_b_cannot_view_user_a_campaigns_or_contacts(self):
+        dashboard_res = self.client_b.get(reverse("dashboard"))
+        self.assertNotContains(dashboard_res, "User A Campaign")
+
+        analytics_res = self.client_b.get(reverse("analytics"))
+        self.assertNotContains(analytics_res, "User A Campaign")
+
+    def test_user_b_cannot_delete_user_a_campaign_or_contact(self):
+        del_campaign = self.client_b.post(
+            reverse("delete_campaign", args=[self.campaign_a.id])
+        )
+        self.assertIn(del_campaign.status_code, [403, 404])
+        self.assertTrue(EmailCampaign.objects.filter(id=self.campaign_a.id).exists())
+
+        del_contact = self.client_b.post(
+            reverse("delete_contact", args=[self.recipient_a.id])
+        )
+        self.assertIn(del_contact.status_code, [302, 403, 404])
+        self.assertTrue(Recipient.objects.filter(id=self.recipient_a.id).exists())
+
+    def test_open_tracking_works_anonymously(self):
+        anon_client = Client()
+        token = getattr(self.log_a, "tracking_token", getattr(self.log_a, "tracking_id", self.log_a.id))
+        res = anon_client.get(reverse("track_email_open", args=[token]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "image/gif")
+        self.log_a.refresh_from_db()
+        self.assertTrue(self.log_a.opened)
+        self.assertIsNotNone(self.log_a.opened_at)
