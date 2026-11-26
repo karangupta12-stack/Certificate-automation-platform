@@ -9,6 +9,7 @@ from functools import wraps
 from urllib.parse import quote
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -106,12 +107,14 @@ def _management_page(request, *, status=200, extra_context=None):
 
 @local_only
 @require_GET
+@login_required
 def certificate_management(request):
     return _management_page(request)
 
 
 @local_only
 @require_POST
+@login_required
 def upload_certificate_template(request):
     try:
         create_certificate_template(
@@ -139,6 +142,7 @@ def upload_certificate_template(request):
 
 @local_only
 @require_GET
+@login_required
 def preview_certificate_template(request, template_id):
     template = get_object_or_404(CertificateTemplate, pk=template_id)
     response_metadata = {
@@ -172,6 +176,7 @@ def preview_certificate_template(request, template_id):
 
 @local_only
 @require_POST
+@login_required
 def delete_certificate_template_view(request, template_id):
     try:
         delete_certificate_template(template_id)
@@ -323,6 +328,7 @@ def _unique_zip_filename(filename, used_names):
 
 @local_only
 @require_POST
+@login_required
 def preview_certificate_generation(request):
     try:
         template = CertificateTemplate.objects.get(pk=request.POST.get('template_id'))
@@ -364,6 +370,7 @@ def preview_certificate_generation(request):
 
 @local_only
 @require_POST
+@login_required
 def generate_certificates(request):
     try:
         template = CertificateTemplate.objects.get(pk=request.POST.get('template_id'))
@@ -423,6 +430,7 @@ def generate_certificates(request):
 
 @local_only
 @require_GET
+@login_required
 def preview_generated_certificate(request, certificate_id):
     certificate = get_object_or_404(GeneratedCertificate, pk=certificate_id)
     return _private_pdf_response(certificate, attachment=False)
@@ -430,6 +438,7 @@ def preview_generated_certificate(request, certificate_id):
 
 @local_only
 @require_GET
+@login_required
 def download_generated_certificate(request, certificate_id):
     certificate = get_object_or_404(GeneratedCertificate, pk=certificate_id)
     return _private_pdf_response(certificate, attachment=True)
@@ -449,6 +458,7 @@ def _certificate_ids(values, *, limit):
 
 @local_only
 @require_POST
+@login_required
 def delete_generated_certificate_view(request, certificate_id):
     try:
         delete_generated_certificates([certificate_id])
@@ -466,6 +476,7 @@ def delete_generated_certificate_view(request, certificate_id):
 
 @local_only
 @require_POST
+@login_required
 def bulk_delete_generated_certificates(request):
     try:
         identifiers = _certificate_ids(
@@ -488,6 +499,7 @@ def bulk_delete_generated_certificates(request):
 
 @local_only
 @require_POST
+@login_required
 def export_generated_certificates_zip(request):
     try:
         identifiers = _certificate_ids(

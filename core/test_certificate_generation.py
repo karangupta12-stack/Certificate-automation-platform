@@ -394,6 +394,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
         self.assertEqual(GeneratedCertificate.objects.count(), 0)
 
     def test_existing_direct_upload_certificate_preview_still_works(self):
+        self.client.force_login(self.user)
         response = self.client.post(
             reverse('preview_certificate'),
             {
@@ -415,6 +416,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
         self.assertEqual(GeneratedCertificate.objects.count(), 0)
 
     def test_existing_scheduled_certificate_snapshot_remains_unchanged(self):
+        self.client.force_login(self.user)
         recipient = Recipient.objects.create(
             user=self.user,
             name='Scheduled Recipient',

@@ -88,9 +88,15 @@
                     <span data-theme-label>Light theme</span>
                 </button>
                 <div class="admin-profile">
-                    <span class="admin-avatar" aria-hidden="true">K</span>
-                    <span class="admin-name">Karan</span>
+                    <span class="admin-avatar" aria-hidden="true">{{ request.user.username|slice:":1"|upper }}</span>
+                    <span class="admin-name">{{ request.user.username }}</span>
                 </div>
+                <form method="post" action="{% url 'logout' %}" style="margin-top: 8px;">
+                    {% csrf_token %}
+                    <button type="submit" class="theme-toggle" style="width: 100%; justify-content: center;">
+                        <span>Log out</span>
+                    </button>
+                </form>
                 <div class="credit">Developed by <strong>Karan Gupta</strong></div>
             </div>
         </aside>

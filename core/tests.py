@@ -134,6 +134,7 @@ class EmailOpenTrackingTests(TestCase):
         self.assertEqual(inject_tracking_pixel(content, uuid.uuid4()), content)
 
     def test_analytics_and_sent_mail_views_expose_open_metrics(self):
+        self.client.force_login(self.user)
         EmailLog.objects.create(
             campaign=self.campaign,
             recipient_name='Opened',
@@ -332,6 +333,7 @@ class ScheduledCampaignTests(TestCase):
         process_batch.assert_called_once()
 
     def test_schedule_and_cancel_endpoints(self):
+        self.client.force_login(self.user)
         response = self.client.post(
             reverse('schedule_campaign', kwargs={'campaign_id': self.campaign.id}),
             data={

@@ -6,7 +6,11 @@ from datetime import datetime
 from urllib import request
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
@@ -482,6 +486,99 @@ def landing(request):
     return render(request, 'landing.html')
 
 
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+
+    next_url = request.POST.get('next') or request.GET.get('next') or ''
+    error = None
+    username_input = ''
+
+    if request.method == 'POST':
+        username_input = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '')
+        auth_username = username_input
+        if '@' in username_input:
+            User = get_user_model()
+            matched_user = User.objects.filter(email__iexact=username_input).first()
+            if matched_user:
+                auth_username = matched_user.get_username()
+        user = authenticate(request, username=auth_username, password=password)
+        if user is not None:
+            login(request, user)
+            if next_url and url_has_allowed_host_and_scheme(
+                next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
+                return redirect(next_url)
+            return redirect('dashboard')
+        error = 'Invalid username or password.'
+
+    return render(
+        request,
+        'login.html',
+        {'error': error, 'username': username_input, 'next': next_url},
+    )
+
+
+def register_view(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+
+    errors = []
+    username = ''
+    email = ''
+
+    if request.method == 'POST':
+        User = get_user_model()
+        username = request.POST.get('username', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        password = request.POST.get('password', '')
+        password_confirm = request.POST.get('password_confirm', '')
+
+        if not username:
+            errors.append('Username is required.')
+        elif User.objects.filter(username__iexact=username).exists():
+            errors.append('A user with that username already exists.')
+
+        if not email:
+            errors.append('Email is required.')
+        elif User.objects.filter(email__iexact=email).exists():
+            errors.append('A user with that email already exists.')
+
+        if password != password_confirm:
+            errors.append('Passwords do not match.')
+
+        if not errors:
+            candidate = User(username=username, email=email)
+            try:
+                validate_password(password, user=candidate)
+            except ValidationError as exc:
+                errors.extend(exc.messages)
+
+        if not errors:
+            user = User.objects.create_user(
+                username=username,
+                email=email,
+                password=password,
+            )
+            login(request, user)
+            return redirect('dashboard')
+
+    return render(
+        request,
+        'register.html',
+        {'errors': errors, 'username': username, 'email': email},
+    )
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    return redirect('landing')
+
+
 def _request_data(request):
     if request.content_type == 'application/json':
         try:
@@ -491,6 +588,7 @@ def _request_data(request):
     return request.POST
 
 
+@login_required
 @require_GET
 def scheduled_campaigns(request):
     campaigns = ScheduledCampaign.objects.select_related('campaign').order_by('scheduled_at')
@@ -515,6 +613,7 @@ def scheduled_campaigns(request):
     return JsonResponse(response_data)
 
 
+@login_required
 @require_POST
 def schedule_campaign_view(request, campaign_id):
     data = _request_data(request)
@@ -558,6 +657,7 @@ def schedule_campaign_view(request, campaign_id):
     }, status=201)
 
 
+@login_required
 @require_POST
 def cancel_scheduled_campaign_view(request, scheduled_campaign_id):
     scheduled = get_object_or_404(ScheduledCampaign, pk=scheduled_campaign_id)
@@ -568,6 +668,7 @@ def cancel_scheduled_campaign_view(request, scheduled_campaign_id):
     return JsonResponse({'success': True, 'id': cancelled.id, 'status': cancelled.status})
 
 
+@login_required
 def dashboard(request):
     total_contacts = Recipient.objects.count()
     campaigns = EmailCampaign.objects.annotate(
@@ -594,6 +695,7 @@ def dashboard(request):
         'open_rate': open_rate,
     })
 
+@login_required
 def compose_email(request):
     all_recipients = Recipient.objects.all().order_by('-id')
 
@@ -685,6 +787,7 @@ def compose_email(request):
     return render(request, 'compose.html', {'recipients': all_recipients})
 
 
+@login_required
 def upload_excel(request):
     if request.method == "POST" and request.FILES.get('excel_file'):
         excel_file = request.FILES['excel_file']
@@ -703,6 +806,7 @@ def upload_excel(request):
     return redirect('manage_contacts')
 
 
+@login_required
 def export_report(request, campaign_id):
     campaign = get_object_or_404(EmailCampaign, id=campaign_id)
     response = HttpResponse(content_type='text/csv')
@@ -720,11 +824,13 @@ def export_report(request, campaign_id):
     return response
 
 
+@login_required
 def manage_contacts(request):
     contacts = Recipient.objects.all().order_by('-id')
     return render(request, 'manage_contacts.html', {'contacts': contacts})
 
 
+@login_required
 def add_contact(request):
     if request.method == "POST":
         Recipient.objects.create(
@@ -741,6 +847,7 @@ def add_contact(request):
     return redirect('manage_contacts')
 
 
+@login_required
 def edit_contact(request, id):
     contact = get_object_or_404(Recipient, id=id)
     if request.method == "POST":
@@ -756,6 +863,7 @@ def edit_contact(request, id):
     return redirect('manage_contacts')
 
 
+@login_required
 @require_POST
 def delete_contact(request, id):
     contact = Recipient.objects.filter(pk=id).first()
@@ -767,6 +875,7 @@ def delete_contact(request, id):
     return redirect('manage_contacts')
 
 
+@login_required
 def delete_all_contacts(request):
     if request.method == "POST":
         count = Recipient.objects.count()
@@ -775,6 +884,7 @@ def delete_all_contacts(request):
     return redirect('manage_contacts')
 
 
+@login_required
 def delete_campaign(request, campaign_id):
     campaign = get_object_or_404(EmailCampaign, id=campaign_id)
     campaign.delete()
@@ -782,6 +892,7 @@ def delete_campaign(request, campaign_id):
     return redirect('dashboard')
 
 
+@login_required
 def get_failed_emails(request, campaign_id):
     campaign = get_object_or_404(EmailCampaign, id=campaign_id)
     failed_logs = campaign.logs.filter(status='Failed')
@@ -790,6 +901,7 @@ def get_failed_emails(request, campaign_id):
 
 # core/views.py (Bottom mein add karein)
 
+@login_required
 def preview_certificate(request):
     if request.method == "POST" and request.FILES.get('cert_template'):
         try:
@@ -837,6 +949,7 @@ def preview_certificate(request):
     return JsonResponse({'status': 'error', 'message': 'No image uploaded'})
 
 
+@login_required
 def sent_mails(request):
     campaigns = EmailCampaign.objects.annotate(
         total_opened=Count(
@@ -862,6 +975,7 @@ def sent_mails(request):
         'open_rate': open_rate,
     })
 
+@login_required
 def analytics(request):
     campaigns = EmailCampaign.objects.annotate(
         total_opened=Count(
@@ -901,6 +1015,7 @@ def analytics(request):
         'chart_opened': chart_opened,
     })
 
+@login_required
 def settings_page(request):
     # Dummy logic: You can connect this to a Settings Model later
     context = {
@@ -910,12 +1025,14 @@ def settings_page(request):
     }
     return render(request, 'settings_page.html', context)
 
+@login_required
 def save_settings(request):
     # Settings save logic yahan aayega (e.g. Save to DB or .env)
     messages.success(request, "Settings updated successfully!")
     return redirect('settings_page')
 
 from django.http import JsonResponse
+@login_required
 def test_email_connection(request):
     try:
         connection = get_connection()
@@ -925,6 +1042,7 @@ def test_email_connection(request):
     except Exception as e:
         return JsonResponse({'success': False, 'error': str(e)})
     
+@login_required
 def settings_page(request):
     mail_settings = (
         MailSettings.objects.filter(user=request.user).first()
@@ -940,6 +1058,7 @@ def settings_page(request):
     }
     return render(request, 'settings_page.html', context)
 
+@login_required
 def save_settings(request):
     if request.method == "POST":
         settings_obj, created = MailSettings.objects.get_or_create(
@@ -960,6 +1079,7 @@ def save_settings(request):
         
     return redirect('settings_page')
 
+@login_required
 def test_email_connection(request):
     try:
         mail_settings = (

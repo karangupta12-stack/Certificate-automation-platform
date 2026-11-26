@@ -11,6 +11,7 @@ User = get_user_model()
 class ComposeRecipientSearchTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='search_user', password='password123')
+        self.client.force_login(self.user)
 
     def test_compose_page_renders_searchable_name_email_and_empty_state(self):
         recipient = Recipient.objects.create(
@@ -36,6 +37,7 @@ class ComposeRecipientSearchTests(TestCase):
 class CertificateLibrarySearchTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='cert_search_user', password='password123')
+        self.client.force_login(self.user)
         self.template = CertificateTemplate.objects.create(
             user=self.user,
             name='Completion',
