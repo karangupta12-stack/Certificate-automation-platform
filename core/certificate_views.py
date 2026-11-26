@@ -66,7 +66,7 @@ def local_only(view):
 def _management_page(request, *, status=200, extra_context=None):
     search = request.GET.get('q', '').strip()[:100]
     template_id = request.GET.get('template', '').strip()
-    certificates = GeneratedCertificate.objects.all()
+    certificates = GeneratedCertificate.objects.filter(user=request.user)
     if search:
         certificates = certificates.filter(
             Q(recipient_name__icontains=search)
@@ -81,7 +81,7 @@ def _management_page(request, *, status=200, extra_context=None):
         CERTIFICATE_PAGE_SIZE,
     ).get_page(request.GET.get('page'))
     context = {
-        'templates': CertificateTemplate.objects.order_by('-created_at', '-id'),
+        'templates': CertificateTemplate.objects.filter(user=request.user).order_by('-created_at', '-id'),
         'certificates': page_obj.object_list,
         'page_obj': page_obj,
         'search': search,
@@ -105,14 +105,12 @@ def _management_page(request, *, status=200, extra_context=None):
     )
 
 
-@local_only
 @require_GET
 @login_required
 def certificate_management(request):
     return _management_page(request)
 
 
-@local_only
 @require_POST
 @login_required
 def upload_certificate_template(request):
@@ -120,7 +118,7 @@ def upload_certificate_template(request):
         create_certificate_template(
             request.FILES.get('template_file'),
             request.POST.get('name', ''),
-            user=request.user if request.user.is_authenticated else None,
+            user=request.user,
         )
     except ValidationError as exc:
         for error in exc.messages:
@@ -140,11 +138,10 @@ def upload_certificate_template(request):
     return redirect('certificate_management')
 
 
-@local_only
 @require_GET
 @login_required
 def preview_certificate_template(request, template_id):
-    template = get_object_or_404(CertificateTemplate, pk=template_id)
+    template = get_object_or_404(CertificateTemplate, pk=template_id, user=request.user)
     response_metadata = {
         CertificateTemplate.ImageFormat.PNG: ('png', 'image/png'),
         CertificateTemplate.ImageFormat.JPEG: ('jpg', 'image/jpeg'),
@@ -174,12 +171,11 @@ def preview_certificate_template(request, template_id):
     return response
 
 
-@local_only
 @require_POST
 @login_required
 def delete_certificate_template_view(request, template_id):
     try:
-        delete_certificate_template(template_id)
+        delete_certificate_template(template_id, user=request.user)
     except CertificateTemplate.DoesNotExist:
         return HttpResponseNotFound('Certificate template not found.')
     except CertificateTemplateCleanupError as exc:
@@ -326,12 +322,11 @@ def _unique_zip_filename(filename, used_names):
     return candidate
 
 
-@local_only
 @require_POST
 @login_required
 def preview_certificate_generation(request):
     try:
-        template = CertificateTemplate.objects.get(pk=request.POST.get('template_id'))
+        template = CertificateTemplate.objects.get(pk=request.POST.get('template_id'), user=request.user)
         settings_snapshot = _generation_settings(request.POST, template)
         preview_name = request.POST.get('preview_name', '').strip()[:255]
         if not preview_name:
@@ -368,12 +363,11 @@ def preview_certificate_generation(request):
     return response
 
 
-@local_only
 @require_POST
 @login_required
 def generate_certificates(request):
     try:
-        template = CertificateTemplate.objects.get(pk=request.POST.get('template_id'))
+        template = CertificateTemplate.objects.get(pk=request.POST.get('template_id'), user=request.user)
         names = _certificate_names(request)
         settings_snapshot = _generation_settings(request.POST, template)
     except CertificateTemplate.DoesNotExist:
@@ -400,7 +394,7 @@ def generate_certificates(request):
     cleanup_failed = False
     for name in names:
         try:
-            create_generated_certificate(template, name, settings_snapshot)
+            create_generated_certificate(template, name, settings_snapshot, user=request.user)
             generated_count += 1
         except GeneratedCertificateError as exc:
             logger.error('Certificate generation failed for a recipient: %s', exc)
@@ -428,19 +422,17 @@ def generate_certificates(request):
     return redirect('certificate_management')
 
 
-@local_only
 @require_GET
 @login_required
 def preview_generated_certificate(request, certificate_id):
-    certificate = get_object_or_404(GeneratedCertificate, pk=certificate_id)
+    certificate = get_object_or_404(GeneratedCertificate, pk=certificate_id, user=request.user)
     return _private_pdf_response(certificate, attachment=False)
 
 
-@local_only
 @require_GET
 @login_required
 def download_generated_certificate(request, certificate_id):
-    certificate = get_object_or_404(GeneratedCertificate, pk=certificate_id)
+    certificate = get_object_or_404(GeneratedCertificate, pk=certificate_id, user=request.user)
     return _private_pdf_response(certificate, attachment=True)
 
 
@@ -456,11 +448,12 @@ def _certificate_ids(values, *, limit):
     return identifiers
 
 
-@local_only
 @require_POST
 @login_required
 def delete_generated_certificate_view(request, certificate_id):
     try:
+        # Verify ownership first
+        get_object_or_404(GeneratedCertificate, pk=certificate_id, user=request.user)
         delete_generated_certificates([certificate_id])
     except GeneratedCertificate.DoesNotExist:
         return HttpResponseNotFound('Certificate not found.')
@@ -474,7 +467,6 @@ def delete_generated_certificate_view(request, certificate_id):
     return redirect('certificate_management')
 
 
-@local_only
 @require_POST
 @login_required
 def bulk_delete_generated_certificates(request):
@@ -483,6 +475,14 @@ def bulk_delete_generated_certificates(request):
             request.POST.getlist('certificate_ids'),
             limit=MAX_ZIP_CERTIFICATES,
         )
+        # Verify all selected certs belong to this user
+        owned_ids = list(
+            GeneratedCertificate.objects.filter(pk__in=identifiers, user=request.user)
+            .values_list('pk', flat=True)
+        )
+        if set(identifiers) - set(owned_ids):
+            messages.error(request, 'One or more selected certificates were not found.')
+            return redirect('certificate_management')
         deleted_count = delete_generated_certificates(identifiers)
     except ValidationError as exc:
         messages.error(request, '; '.join(exc.messages))
@@ -497,7 +497,6 @@ def bulk_delete_generated_certificates(request):
     return redirect('certificate_management')
 
 
-@local_only
 @require_POST
 @login_required
 def export_generated_certificates_zip(request):
@@ -509,7 +508,7 @@ def export_generated_certificates_zip(request):
     except ValidationError as exc:
         return HttpResponse('; '.join(exc.messages), status=400)
     certificates = list(
-        GeneratedCertificate.objects.filter(pk__in=identifiers).order_by('pk')
+        GeneratedCertificate.objects.filter(pk__in=identifiers, user=request.user).order_by('pk')
     )
     if len(certificates) != len(identifiers):
         return HttpResponseNotFound('One or more selected certificates were not found.')

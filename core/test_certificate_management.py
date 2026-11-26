@@ -99,14 +99,23 @@ class CertificateTemplateManagementTests(TestCase):
             200,
         )
 
-    def test_certificate_management_remains_local_only_without_login(self):
-        response = self.client.get(
+    def test_certificate_management_requires_login_instead_of_local_only(self):
+        anon_client = Client()
+        response = anon_client.get(
             reverse('certificate_management'),
             REMOTE_ADDR='192.0.2.10',
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/login/', response.get('Location', ''))
 
-    def test_application_pages_are_available_without_login(self):
+        # Logged-in remote client is allowed
+        auth_response = self.client.get(
+            reverse('certificate_management'),
+            REMOTE_ADDR='192.0.2.10',
+        )
+        self.assertEqual(auth_response.status_code, 200)
+
+    def test_application_pages_are_available_with_login(self):
         routes = (
             'landing',
             'dashboard',
@@ -127,7 +136,7 @@ class CertificateTemplateManagementTests(TestCase):
             reverse('certificate_management'),
             HTTP_X_FORWARDED_FOR='127.0.0.1',
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
 
     def test_local_page_lists_templates_and_navigation_is_visible(self):
         dashboard = self.client.get(reverse('dashboard'))

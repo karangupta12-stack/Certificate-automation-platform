@@ -128,13 +128,16 @@ def create_certificate_template(upload, name, user=None):
         ) from exc
 
 
-def delete_certificate_template(template_id):
+def delete_certificate_template(template_id, user=None):
     storage = certificate_private_storage()
     quarantine_path = None
 
     try:
         with transaction.atomic():
-            template = CertificateTemplate.objects.select_for_update().get(pk=template_id)
+            qs = CertificateTemplate.objects.select_for_update()
+            if user is not None:
+                qs = qs.filter(user=user)
+            template = qs.get(pk=template_id)
             original_path = Path(storage.path(template.template_file.name))
             if not original_path.is_file():
                 raise CertificateTemplateStorageError(

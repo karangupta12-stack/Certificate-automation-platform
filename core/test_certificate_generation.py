@@ -693,7 +693,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
         self.assertTrue(os.path.isfile(pdf_path))
         self.assertEqual(len(self.private_files()), 2)
 
-    def test_all_certificate_endpoints_work_without_login_and_reject_remote_clients(self):
+    def test_all_certificate_endpoints_require_login_and_allow_remote_when_authenticated(self):
         certificate = GeneratedCertificate.objects.create(
             user=self.user,
             recipient_name='Private',
@@ -714,15 +714,20 @@ class GeneratedCertificateWorkflowTests(TestCase):
             ('post', reverse('bulk_delete_generated_certificates')),
             ('post', reverse('export_generated_certificates_zip')),
         )
+        # Authenticated remote client is allowed (local_only replaced by login + ownership)
         for method, url in requests:
-            response = getattr(self.client, method)(url)
-            self.assertNotIn('/admin/login/', response.get('Location', ''), (method, url))
-
             remote_response = getattr(self.client, method)(
                 url,
                 REMOTE_ADDR='192.0.2.10',
             )
-            self.assertEqual(remote_response.status_code, 403, (method, url))
+            self.assertNotEqual(remote_response.status_code, 403, (method, url))
+
+        # Unauthenticated client redirects to /login/
+        anon_client = Client()
+        for method, url in requests:
+            anon_response = getattr(anon_client, method)(url)
+            self.assertEqual(anon_response.status_code, 302, (method, url))
+            self.assertIn('/login/', anon_response.get('Location', ''), (method, url))
 
     def test_state_changing_certificate_endpoints_require_csrf_without_login(self):
         certificate = GeneratedCertificate.objects.create(

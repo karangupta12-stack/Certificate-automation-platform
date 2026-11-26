@@ -435,7 +435,8 @@ def execute_scheduled_campaign(scheduled_campaign_id):
             )
 
         recipient_ids, attachments, cert_data = deserialize_payload(scheduled_campaign.payload)
-        recipients = list(Recipient.objects.filter(id__in=recipient_ids))
+        campaign_user = scheduled_campaign.campaign.user
+        recipients = list(Recipient.objects.filter(id__in=recipient_ids, user=campaign_user))
         if len(recipients) != len(set(recipient_ids)):
             raise ValueError('One or more scheduled recipients no longer exist.')
         if not send_bulk_emails_task(
@@ -591,7 +592,7 @@ def _request_data(request):
 @login_required
 @require_GET
 def scheduled_campaigns(request):
-    campaigns = ScheduledCampaign.objects.select_related('campaign').order_by('scheduled_at')
+    campaigns = ScheduledCampaign.objects.select_related('campaign').filter(campaign__user=request.user).order_by('scheduled_at')
     if 'text/html' in request.headers.get('Accept', ''):
         return render(request, 'scheduled_campaigns.html', {'scheduled_campaigns': campaigns})
 
@@ -642,7 +643,16 @@ def schedule_campaign_view(request, campaign_id):
                 'font_size': data.get('cert_font_size', 60),
                 'color': data.get('cert_color', '#000000'),
             }
-        campaign = get_object_or_404(EmailCampaign, pk=campaign_id)
+        campaign = get_object_or_404(EmailCampaign, pk=campaign_id, user=request.user)
+        # Validate recipient_ids belong to this campaign's owner
+        if recipient_ids:
+            validated_ids = list(
+                Recipient.objects.filter(id__in=recipient_ids, user=campaign.user)
+                .values_list('id', flat=True)
+            )
+            if set(int(r) for r in recipient_ids) - set(validated_ids):
+                return JsonResponse({'success': False, 'error': 'One or more recipients do not belong to this account.'}, status=403)
+            recipient_ids = validated_ids
         scheduled = schedule_campaign(
             campaign, scheduled_at, recipient_ids, attachment_data, cert_data
         )
@@ -660,7 +670,7 @@ def schedule_campaign_view(request, campaign_id):
 @login_required
 @require_POST
 def cancel_scheduled_campaign_view(request, scheduled_campaign_id):
-    scheduled = get_object_or_404(ScheduledCampaign, pk=scheduled_campaign_id)
+    scheduled = get_object_or_404(ScheduledCampaign, pk=scheduled_campaign_id, campaign__user=request.user)
     try:
         cancelled = cancel_scheduled_campaign(scheduled)
     except ValidationError as exc:
@@ -670,8 +680,8 @@ def cancel_scheduled_campaign_view(request, scheduled_campaign_id):
 
 @login_required
 def dashboard(request):
-    total_contacts = Recipient.objects.count()
-    campaigns = EmailCampaign.objects.annotate(
+    total_contacts = Recipient.objects.filter(user=request.user).count()
+    campaigns = EmailCampaign.objects.filter(user=request.user).annotate(
         total_opened=Count(
             'logs',
             filter=Q(logs__status='Sent', logs__opened_at__isnull=False),
@@ -697,7 +707,7 @@ def dashboard(request):
 
 @login_required
 def compose_email(request):
-    all_recipients = Recipient.objects.all().order_by('-id')
+    all_recipients = Recipient.objects.filter(user=request.user).order_by('-id')
 
     if request.method == "POST":
         subject = request.POST.get('subject')
@@ -743,7 +753,7 @@ def compose_email(request):
             messages.error(request, "Please select at least one recipient.")
             return render(request, 'compose.html', {'recipients': all_recipients})
             
-        target_recipients = list(Recipient.objects.filter(id__in=selected_ids))
+        target_recipients = list(Recipient.objects.filter(id__in=selected_ids, user=request.user))
         
         campaign = EmailCampaign.objects.create(
             user=request.user,
@@ -808,7 +818,7 @@ def upload_excel(request):
 
 @login_required
 def export_report(request, campaign_id):
-    campaign = get_object_or_404(EmailCampaign, id=campaign_id)
+    campaign = get_object_or_404(EmailCampaign, id=campaign_id, user=request.user)
     response = HttpResponse(content_type='text/csv')
     response['Content-Disposition'] = f'attachment; filename="Report_{campaign.id}.csv"'
     writer = csv.writer(response)
@@ -826,7 +836,7 @@ def export_report(request, campaign_id):
 
 @login_required
 def manage_contacts(request):
-    contacts = Recipient.objects.all().order_by('-id')
+    contacts = Recipient.objects.filter(user=request.user).order_by('-id')
     return render(request, 'manage_contacts.html', {'contacts': contacts})
 
 
@@ -849,7 +859,7 @@ def add_contact(request):
 
 @login_required
 def edit_contact(request, id):
-    contact = get_object_or_404(Recipient, id=id)
+    contact = get_object_or_404(Recipient, id=id, user=request.user)
     if request.method == "POST":
         contact.name = request.POST.get('name')
         contact.college = request.POST.get('college')
@@ -866,7 +876,7 @@ def edit_contact(request, id):
 @login_required
 @require_POST
 def delete_contact(request, id):
-    contact = Recipient.objects.filter(pk=id).first()
+    contact = Recipient.objects.filter(pk=id, user=request.user).first()
     if contact:
         contact.delete()
         messages.success(request, "Contact deleted.")
@@ -876,17 +886,18 @@ def delete_contact(request, id):
 
 
 @login_required
+@require_POST
 def delete_all_contacts(request):
-    if request.method == "POST":
-        count = Recipient.objects.count()
-        Recipient.objects.all().delete()
-        messages.warning(request, f"All {count} contacts deleted.")
+    count = Recipient.objects.filter(user=request.user).count()
+    Recipient.objects.filter(user=request.user).delete()
+    messages.warning(request, f"All {count} contacts deleted.")
     return redirect('manage_contacts')
 
 
 @login_required
+@require_POST
 def delete_campaign(request, campaign_id):
-    campaign = get_object_or_404(EmailCampaign, id=campaign_id)
+    campaign = get_object_or_404(EmailCampaign, id=campaign_id, user=request.user)
     campaign.delete()
     messages.success(request, "Campaign deleted successfully.")
     return redirect('dashboard')
@@ -894,7 +905,7 @@ def delete_campaign(request, campaign_id):
 
 @login_required
 def get_failed_emails(request, campaign_id):
-    campaign = get_object_or_404(EmailCampaign, id=campaign_id)
+    campaign = get_object_or_404(EmailCampaign, id=campaign_id, user=request.user)
     failed_logs = campaign.logs.filter(status='Failed')
     return render(request, 'partials/failed_list.html', {'logs': failed_logs})
 
@@ -951,7 +962,7 @@ def preview_certificate(request):
 
 @login_required
 def sent_mails(request):
-    campaigns = EmailCampaign.objects.annotate(
+    campaigns = EmailCampaign.objects.filter(user=request.user).annotate(
         total_opened=Count(
             'logs',
             filter=Q(logs__status='Sent', logs__opened_at__isnull=False),
@@ -977,7 +988,7 @@ def sent_mails(request):
 
 @login_required
 def analytics(request):
-    campaigns = EmailCampaign.objects.annotate(
+    campaigns = EmailCampaign.objects.filter(user=request.user).annotate(
         total_opened=Count(
             'logs',
             filter=Q(logs__status='Sent', logs__opened_at__isnull=False),
