@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
@@ -39,12 +40,17 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'corsheaders',
+    'rest_framework',
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'django_apscheduler',
     'core',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -172,6 +178,47 @@ EMAIL_USE_TLS = True
 EMAIL_HOST_USER = os.getenv('EMAIL_USER')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_PASSWORD')
 EMAIL_TRACKING_BASE_URL = os.getenv('EMAIL_TRACKING_BASE_URL', '')
+
+ENCRYPTION_KEY = os.getenv('ENCRYPTION_KEY', '').strip()
+if not ENCRYPTION_KEY:
+    raise ImproperlyConfigured('ENCRYPTION_KEY environment variable must be set.')
+
+
+def _parse_env_list(var_name, default):
+    raw = os.getenv(var_name, '')
+    if not raw.strip():
+        return list(default)
+    return [item.strip() for item in raw.split(',') if item.strip()]
+
+
+CORS_ALLOWED_ORIGINS = _parse_env_list(
+    'CORS_ALLOWED_ORIGINS',
+    ['http://localhost:5173'],
+)
+CSRF_TRUSTED_ORIGINS = _parse_env_list(
+    'CSRF_TRUSTED_ORIGINS',
+    ['http://localhost:5173'],
+)
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '5/min',
+        'register': '3/min',
+    },
+}
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+}
 
 LOGGING = {
     'version': 1,
