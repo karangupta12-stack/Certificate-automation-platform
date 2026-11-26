@@ -1,12 +1,23 @@
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
 from .models import CertificateTemplate, GeneratedCertificate, Recipient
 
 
+User = get_user_model()
+
+
 class ComposeRecipientSearchTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='search_user', password='password123')
+
     def test_compose_page_renders_searchable_name_email_and_empty_state(self):
-        recipient = Recipient.objects.create(name='Ada Lovelace', email='ada@example.com')
+        recipient = Recipient.objects.create(
+            user=self.user,
+            name='Ada Lovelace',
+            email='ada@example.com',
+        )
 
         response = self.client.get(reverse('compose_email'))
 
@@ -24,7 +35,9 @@ class ComposeRecipientSearchTests(TestCase):
 
 class CertificateLibrarySearchTests(TestCase):
     def setUp(self):
+        self.user = User.objects.create_user(username='cert_search_user', password='password123')
         self.template = CertificateTemplate.objects.create(
+            user=self.user,
             name='Completion',
             template_file='certificate-templates/completion.png',
             image_format=CertificateTemplate.ImageFormat.PNG,
@@ -32,6 +45,7 @@ class CertificateLibrarySearchTests(TestCase):
             height=90,
         )
         self.other_template = CertificateTemplate.objects.create(
+            user=self.user,
             name='Attendance',
             template_file='certificate-templates/attendance.png',
             image_format=CertificateTemplate.ImageFormat.PNG,
@@ -39,12 +53,14 @@ class CertificateLibrarySearchTests(TestCase):
             height=90,
         )
         self.ada = GeneratedCertificate.objects.create(
+            user=self.user,
             recipient_name='Ada Lovelace',
             template=self.template,
             template_name_snapshot='Completion',
             pdf_file='generated-certificates/ada.pdf',
         )
         self.grace = GeneratedCertificate.objects.create(
+            user=self.user,
             recipient_name='Grace Hopper',
             template=self.other_template,
             template_name_snapshot='Attendance',
@@ -112,6 +128,7 @@ class CertificateLibrarySearchTests(TestCase):
     def test_ajax_pagination_returns_the_requested_page_and_retains_actions(self):
         for index in range(25):
             GeneratedCertificate.objects.create(
+                user=self.user,
                 recipient_name=f'Additional recipient {index}',
                 template=self.template,
                 template_name_snapshot='Completion',

@@ -2,6 +2,7 @@ import uuid
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -29,7 +30,12 @@ class FakeEmailBackend:
 
 class EmailOpenTrackingTests(TestCase):
     def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='tracking_user',
+            password='password123',
+        )
         self.campaign = EmailCampaign.objects.create(
+            user=self.user,
             subject='Certificate',
             body='<p>Congratulations</p>',
         )
@@ -166,15 +172,18 @@ class EmailOpenTrackingTests(TestCase):
     @patch('core.views.EmailBackend', FakeEmailBackend)
     def test_process_email_batch_creates_compatible_email_log(self, close_mock):
         recipient = Recipient.objects.create(
+            user=self.user,
             name='Recipient',
             email='recipient@example.com',
         )
         mail_settings = MailSettings.objects.create(
+            user=self.user,
             email_host='localhost',
             email_port=25,
             email_user='sender@example.com',
-            email_password='password',
         )
+        mail_settings.set_password('password')
+        mail_settings.save()
 
         success_count, failed_count = process_email_batch(
             [recipient],
@@ -212,11 +221,17 @@ class SchedulerStub:
 
 class ScheduledCampaignTests(TestCase):
     def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='scheduler_user',
+            password='password123',
+        )
         self.campaign = EmailCampaign.objects.create(
+            user=self.user,
             subject='Scheduled certificate',
             body='<p>Hello {{name}}</p>',
         )
         self.recipient = Recipient.objects.create(
+            user=self.user,
             name='Recipient',
             email='recipient@example.com',
         )
@@ -299,7 +314,12 @@ class ScheduledCampaignTests(TestCase):
 
     @patch('core.views.process_email_batch', return_value=(1, 0))
     def test_immediate_send_task_still_completes(self, process_batch):
-        MailSettings.objects.create(email_user='sender@example.com', email_password='password')
+        mail_settings = MailSettings.objects.create(
+            user=self.user,
+            email_user='sender@example.com',
+        )
+        mail_settings.set_password('password')
+        mail_settings.save()
 
         self.assertTrue(send_bulk_emails_task(
             self.campaign.subject,
@@ -332,3 +352,28 @@ class ScheduledCampaignTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['status'], ScheduledCampaign.Status.CANCELLED)
+
+
+
+class MailSettingsEncryptionTests(TestCase):
+    def test_password_is_encrypted_at_rest_and_round_trips(self):
+        user = get_user_model().objects.create_user(
+            username='smtp_user',
+            password='password123',
+        )
+        mail_settings = MailSettings.objects.create(
+            user=user,
+            email_user='smtp@example.com',
+        )
+        mail_settings.set_password('super-secret-app-password')
+        mail_settings.save()
+
+        mail_settings.refresh_from_db()
+        self.assertNotEqual(mail_settings.encrypted_password, 'super-secret-app-password')
+        self.assertEqual(mail_settings.get_password(), 'super-secret-app-password')
+        self.assertIsNone(mail_settings.google_refresh_token)
+        self.assertFalse(hasattr(mail_settings, 'email_password'))
+
+        mail_settings.set_password('')
+        self.assertEqual(mail_settings.encrypted_password, '')
+        self.assertEqual(mail_settings.get_password(), '')

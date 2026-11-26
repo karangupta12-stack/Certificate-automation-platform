@@ -3,6 +3,7 @@ from pathlib import Path
 from uuid import UUID
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import connection, migrations
 from django.test import TestCase
 
@@ -55,7 +56,12 @@ class CertificateFoundationModelTests(TestCase):
         self.assertNotIn('recipient', generated_path)
 
     def test_generated_certificate_template_deletion_preserves_snapshot(self):
+        user = get_user_model().objects.create_user(
+            username='foundation_user',
+            password='password123',
+        )
         template = CertificateTemplate.objects.create(
+            user=user,
             name='Completion',
             template_file='certificate-templates/template.png',
             image_format=CertificateTemplate.ImageFormat.PNG,
@@ -63,6 +69,7 @@ class CertificateFoundationModelTests(TestCase):
             height=1080,
         )
         certificate = GeneratedCertificate.objects.create(
+            user=user,
             recipient_name='A Recipient',
             template=template,
             template_name_snapshot=template.name,

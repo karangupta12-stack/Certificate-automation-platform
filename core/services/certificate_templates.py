@@ -95,7 +95,7 @@ def validate_template_image(upload):
     return bytes(image_bytes), ALLOWED_IMAGE_FORMATS[image_format], width, height
 
 
-def create_certificate_template(upload, name):
+def create_certificate_template(upload, name, user=None):
     normalized_name = normalize_template_name(name)
     image_bytes, image_format, width, height = validate_template_image(upload)
     extension = 'png' if image_format == CertificateTemplate.ImageFormat.PNG else 'jpg'
@@ -106,6 +106,7 @@ def create_certificate_template(upload, name):
         saved_name = storage.save(storage_name, ContentFile(image_bytes))
         with transaction.atomic():
             return CertificateTemplate.objects.create(
+                user=user,
                 name=normalized_name,
                 template_file=saved_name,
                 image_format=image_format,

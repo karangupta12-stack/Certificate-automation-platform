@@ -187,7 +187,7 @@ def process_email_batch(batch, subject, final_content, attachments, cert_data, m
         host=mail_settings.email_host,
         port=mail_settings.email_port,
         username=mail_settings.email_user,
-        password=mail_settings.email_password,
+        password=mail_settings.get_password(),
         use_tls=mail_settings.use_tls,
         fail_silently=False
     )
@@ -338,7 +338,7 @@ def send_bulk_emails_task(subject, body, recipients, campaign_id, attachments=[]
         campaign = EmailCampaign.objects.get(id=campaign_id)
         BATCH_SIZE = 10  # Ek chunk mein 20 emails
         
-        mail_settings = MailSettings.objects.first()
+        mail_settings = MailSettings.objects.filter(user=campaign.user).first()
         if not mail_settings or not mail_settings.email_user:
             print("ERROR: Settings page par email configure nahi hai!")
             return False
@@ -644,6 +644,7 @@ def compose_email(request):
         target_recipients = list(Recipient.objects.filter(id__in=selected_ids))
         
         campaign = EmailCampaign.objects.create(
+            user=request.user,
             subject=subject,
             body=body,
             total_recipients=len(target_recipients)
@@ -690,6 +691,8 @@ def upload_excel(request):
 
         try:
             objs = parse_recipient_upload(excel_file)
+            for obj in objs:
+                obj.user = request.user
             Recipient.objects.bulk_create(objs)
 
             messages.success(request, f"Imported {len(objs)} contacts successfully.")
@@ -725,6 +728,7 @@ def manage_contacts(request):
 def add_contact(request):
     if request.method == "POST":
         Recipient.objects.create(
+            user=request.user,
             name=request.POST.get('name'),
             college=request.POST.get('college'),
             year=request.POST.get('year'),
@@ -922,8 +926,11 @@ def test_email_connection(request):
         return JsonResponse({'success': False, 'error': str(e)})
     
 def settings_page(request):
-    # Database se pehli setting uthao (Agar nahi hai toh blank object banega)
-    mail_settings = MailSettings.objects.first()
+    mail_settings = (
+        MailSettings.objects.filter(user=request.user).first()
+        if request.user.is_authenticated
+        else None
+    )
     
     context = {
         'settings': mail_settings,
@@ -935,13 +942,17 @@ def settings_page(request):
 
 def save_settings(request):
     if request.method == "POST":
-        # Hamesha ek hi record rakhenge (id=1)
-        settings_obj, created = MailSettings.objects.get_or_create(id=1)
+        settings_obj, created = MailSettings.objects.get_or_create(
+            user=request.user,
+            defaults={'email_user': ''},
+        )
         
         settings_obj.email_host = request.POST.get('email_host', 'smtp.gmail.com')
         settings_obj.email_port = request.POST.get('email_port', 587)
         settings_obj.email_user = request.POST.get('email_user', '')
-        settings_obj.email_password = request.POST.get('email_password', '')
+        raw_password = request.POST.get('email_password', '')
+        if raw_password:
+            settings_obj.set_password(raw_password)
         settings_obj.use_tls = request.POST.get('use_tls') == 'True'
         
         settings_obj.save()
@@ -951,7 +962,11 @@ def save_settings(request):
 
 def test_email_connection(request):
     try:
-        mail_settings = MailSettings.objects.first()
+        mail_settings = (
+            MailSettings.objects.filter(user=request.user).first()
+            if request.user.is_authenticated
+            else None
+        )
         if not mail_settings or not mail_settings.email_user:
             return JsonResponse({'success': False, 'error': 'Please save settings first!'})
 
@@ -960,7 +975,7 @@ def test_email_connection(request):
             host=mail_settings.email_host,
             port=mail_settings.email_port,
             username=mail_settings.email_user,
-            password=mail_settings.email_password,
+            password=mail_settings.get_password(),
             use_tls=mail_settings.use_tls,
             fail_silently=False,
             timeout=10

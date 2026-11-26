@@ -117,6 +117,7 @@ def upload_certificate_template(request):
         create_certificate_template(
             request.FILES.get('template_file'),
             request.POST.get('name', ''),
+            user=request.user if request.user.is_authenticated else None,
         )
     except ValidationError as exc:
         for error in exc.messages:

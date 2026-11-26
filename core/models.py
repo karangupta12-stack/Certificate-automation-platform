@@ -1,5 +1,7 @@
 import uuid
 
+from cryptography.fernet import Fernet
+from django.conf import settings
 from django.db import models
 
 from .storage import (
@@ -10,6 +12,11 @@ from .storage import (
 
 
 class Recipient(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='recipients',
+    )
     name = models.CharField(max_length=255, blank=True)
     college = models.CharField(max_length=255, blank=True)
     year = models.CharField(max_length=50, blank=True)
@@ -26,6 +33,11 @@ class Recipient(models.Model):
         return self.email
 
 class EmailCampaign(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='email_campaigns',
+    )
     subject = models.CharField(max_length=255)
     body = models.TextField()
     sent_at = models.DateTimeField(auto_now_add=True)
@@ -50,12 +62,39 @@ class EmailLog(models.Model):
     open_count = models.PositiveIntegerField(default=0)
     
 class MailSettings(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='mail_settings',
+    )
     email_host = models.CharField(max_length=255, default='smtp.gmail.com')
     email_port = models.IntegerField(default=587)
     email_user = models.EmailField()
-    email_password = models.CharField(max_length=255)
+    encrypted_password = models.TextField(blank=True, default='')
+    google_refresh_token = models.TextField(null=True, blank=True)
     use_tls = models.BooleanField(default=True)
-    
+
+    @staticmethod
+    def _get_fernet():
+        key = settings.ENCRYPTION_KEY
+        if isinstance(key, str):
+            key = key.encode('utf-8')
+        return Fernet(key)
+
+    def set_password(self, raw_password):
+        if not raw_password:
+            self.encrypted_password = ''
+            return
+        token = self._get_fernet().encrypt(raw_password.encode('utf-8'))
+        self.encrypted_password = token.decode('utf-8')
+
+    def get_password(self):
+        if not self.encrypted_password:
+            return ''
+        return self._get_fernet().decrypt(
+            self.encrypted_password.encode('utf-8')
+        ).decode('utf-8')
+
     def __str__(self):
         return self.email_user
 
@@ -96,6 +135,11 @@ class CertificateTemplate(models.Model):
         PNG = 'PNG', 'PNG'
         JPEG = 'JPEG', 'JPEG'
 
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='certificate_templates',
+    )
     name = models.CharField(max_length=255, db_index=True)
     template_file = models.ImageField(
         storage=certificate_private_storage,
@@ -112,6 +156,11 @@ class CertificateTemplate(models.Model):
 
 
 class GeneratedCertificate(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='generated_certificates',
+    )
     recipient_name = models.CharField(max_length=255, db_index=True)
     template = models.ForeignKey(
         CertificateTemplate,

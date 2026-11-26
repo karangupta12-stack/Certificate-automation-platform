@@ -6,6 +6,7 @@ from datetime import timedelta
 from unittest.mock import PropertyMock, patch
 
 import pandas as pd
+from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
@@ -34,8 +35,14 @@ def png_content():
     return output.getvalue()
 
 
-def stored_template():
+def stored_template(user=None):
+    if user is None:
+        user, _ = get_user_model().objects.get_or_create(
+            username='cert_gen_default_user',
+            defaults={'password': 'password123'},
+        )
     template = CertificateTemplate(
+        user=user,
         name='Completion',
         image_format=CertificateTemplate.ImageFormat.PNG,
         width=160,
@@ -96,6 +103,11 @@ class SharedRecipientImportTests(TestCase):
         self.assertEqual(Recipient.objects.count(), 0)
 
     def test_existing_excel_upload_still_bulk_creates_contacts(self):
+        user = get_user_model().objects.create_user(
+            username='excel_import_user',
+            password='password123',
+        )
+        self.client.force_login(user)
         workbook = io.BytesIO()
         pd.DataFrame(
             [{'Name': 'Existing Import', 'Email': 'existing@example.com', 'Course': 'CS'}]
@@ -133,10 +145,14 @@ class GeneratedCertificateWorkflowTests(TestCase):
             self.addCleanup(storage_patch.stop)
         self.addCleanup(self.storage_override.disable)
         self.addCleanup(self.temporary_storage.cleanup)
-        self.template = stored_template()
+        self.user = get_user_model().objects.create_user(
+            username='cert_gen_user',
+            password='password123',
+        )
+        self.template = stored_template(user=self.user)
 
     def ensure_anonymous(self):
-        self.client.logout()
+        self.client.force_login(self.user)
 
     def private_files(self):
         return [
@@ -160,6 +176,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
         self.ensure_anonymous()
         for index in range(26):
             GeneratedCertificate.objects.create(
+                user=self.user,
                 recipient_name=f'Page recipient {index}',
                 template=self.template,
                 template_name_snapshot='Completion',
@@ -223,7 +240,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
                 self.assertTrue(pdf_file.read().startswith(b'%PDF-'))
 
     def test_csv_generation_does_not_create_or_modify_recipient_records(self):
-        existing = Recipient.objects.create(name='Existing', email='existing@example.com')
+        existing = Recipient.objects.create(user=self.user, name='Existing', email='existing@example.com')
         upload = SimpleUploadedFile(
             'names.csv',
             b'Name,Email\nCSV Recipient,recipient@example.com\n',
@@ -327,16 +344,19 @@ class GeneratedCertificateWorkflowTests(TestCase):
 
     def test_existing_email_certificate_attachment_still_uses_shared_renderer(self):
         recipient = Recipient.objects.create(
+            user=self.user,
             name='Email Recipient',
             email='email-recipient@example.com',
         )
-        campaign = EmailCampaign.objects.create(subject='Existing campaign', body='Hello')
+        campaign = EmailCampaign.objects.create(user=self.user, subject='Existing campaign', body='Hello')
         mail_settings = MailSettings.objects.create(
+            user=self.user,
             email_host='localhost',
             email_port=25,
             email_user='sender@example.com',
-            email_password='test-password',
         )
+        mail_settings.set_password('test-password')
+        mail_settings.save()
         backend = FakeCertificateEmailBackend()
         cert_data = {
             'template_bytes': png_content(),
@@ -396,10 +416,11 @@ class GeneratedCertificateWorkflowTests(TestCase):
 
     def test_existing_scheduled_certificate_snapshot_remains_unchanged(self):
         recipient = Recipient.objects.create(
+            user=self.user,
             name='Scheduled Recipient',
             email='scheduled@example.com',
         )
-        campaign = EmailCampaign.objects.create(subject='Scheduled', body='Hello')
+        campaign = EmailCampaign.objects.create(user=self.user, subject='Scheduled', body='Hello')
         template_bytes = png_content()
         upload = SimpleUploadedFile(
             'direct-template.png',
@@ -436,6 +457,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
         certificates = []
         for index in range(26):
             certificate = GeneratedCertificate(
+                user=self.user,
                 recipient_name=f'Person {index:02d}',
                 template=self.template,
                 template_name_snapshot='Completion',
@@ -478,6 +500,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
     def test_pdf_download_filename_sanitizes_special_and_unicode_template_names(self):
         self.ensure_anonymous()
         certificate = GeneratedCertificate(
+            user=self.user,
             recipient_name='Private Recipient Name',
             template=self.template,
             template_name_snapshot='Name/日本語:*?',
@@ -498,6 +521,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
     def test_pdf_download_uses_fallback_when_template_name_is_missing(self):
         self.ensure_anonymous()
         certificate = GeneratedCertificate(
+            user=self.user,
             recipient_name='Private Recipient Name',
             template_name_snapshot='',
         )
@@ -516,6 +540,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
     def test_pdf_download_falls_back_to_linked_template_name(self):
         self.ensure_anonymous()
         certificate = GeneratedCertificate(
+            user=self.user,
             recipient_name='Private Recipient Name',
             template=self.template,
             template_name_snapshot='',
@@ -541,6 +566,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
             'Unselected Recipient',
         ):
             certificate = GeneratedCertificate(
+                user=self.user,
                 recipient_name=recipient_name,
                 template=self.template,
                 template_name_snapshot='Saturday_Sparks_Certificate',
@@ -612,6 +638,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
         certificates = []
         for index in range(2):
             certificate = GeneratedCertificate(
+                user=self.user,
                 recipient_name=f'Delete {index}',
                 template=self.template,
                 template_name_snapshot='Completion',
@@ -644,6 +671,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
     def test_database_failure_during_bulk_delete_restores_quarantined_pdf(self):
         self.ensure_anonymous()
         certificate = GeneratedCertificate(
+            user=self.user,
             recipient_name='Keep on failure',
             template=self.template,
             template_name_snapshot='Completion',
@@ -665,6 +693,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
 
     def test_all_certificate_endpoints_work_without_login_and_reject_remote_clients(self):
         certificate = GeneratedCertificate.objects.create(
+            user=self.user,
             recipient_name='Private',
             template=self.template,
             template_name_snapshot='Completion',
@@ -695,6 +724,7 @@ class GeneratedCertificateWorkflowTests(TestCase):
 
     def test_state_changing_certificate_endpoints_require_csrf_without_login(self):
         certificate = GeneratedCertificate.objects.create(
+            user=self.user,
             recipient_name='Private',
             template=self.template,
             template_name_snapshot='Completion',

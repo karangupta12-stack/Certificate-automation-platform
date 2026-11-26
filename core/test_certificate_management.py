@@ -3,6 +3,7 @@ import os
 import tempfile
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
@@ -59,9 +60,14 @@ class CertificateTemplateManagementTests(TestCase):
             self.addCleanup(storage_patch.stop)
         self.addCleanup(self.storage_override.disable)
         self.addCleanup(self.temporary_storage.cleanup)
+        self.user = get_user_model().objects.create_user(
+            username='cert_mgmt_user',
+            password='password123',
+        )
+        self.client.force_login(self.user)
 
     def ensure_anonymous(self):
-        self.client.logout()
+        self.client.force_login(self.user)
 
     def upload(self, upload=None, name='  Completion   Certificate  ', client=None):
         client = client or self.client
@@ -250,6 +256,7 @@ class CertificateTemplateManagementTests(TestCase):
     def test_preview_rejects_records_with_unrecognized_image_format(self):
         self.ensure_anonymous()
         template = CertificateTemplate.objects.create(
+            user=self.user,
             name='Invalid format',
             template_file='certificate-templates/missing.gif',
             image_format='GIF',

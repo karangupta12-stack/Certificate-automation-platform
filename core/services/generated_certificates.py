@@ -20,8 +20,9 @@ class GeneratedCertificateCleanupError(GeneratedCertificateError):
     pass
 
 
-def create_generated_certificate(template, recipient_name, settings_snapshot):
+def create_generated_certificate(template, recipient_name, settings_snapshot, user=None):
     certificate = GeneratedCertificate(
+        user=user or template.user,
         recipient_name=recipient_name,
         template=template,
         template_name_snapshot=template.name,
