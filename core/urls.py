@@ -1,12 +1,51 @@
 # core/urls.py
-from django.urls import path
+from django.contrib.auth import views as auth_views
+from django.urls import path, reverse_lazy
 from . import views
 from . import certificate_views
+from .password_reset import (
+    BlacklistingPasswordResetConfirmView,
+    RateLimitedPasswordResetForm,
+    RateLimitedPasswordResetView,
+)
 
 urlpatterns = [
     path('', views.landing, name='landing'),
     path('login/', views.login_view, name='login'),
     path('register/', views.register_view, name='register'),
+    path(
+        'accounts/password-reset/',
+        RateLimitedPasswordResetView.as_view(
+            template_name='registration/password_reset_form.html',
+            form_class=RateLimitedPasswordResetForm,
+            email_template_name='registration/password_reset_email.txt',
+            subject_template_name='registration/password_reset_subject.txt',
+            success_url=reverse_lazy('password_reset_done'),
+        ),
+        name='password_reset',
+    ),
+    path(
+        'accounts/password-reset/done/',
+        auth_views.PasswordResetDoneView.as_view(
+            template_name='registration/password_reset_done.html',
+        ),
+        name='password_reset_done',
+    ),
+    path(
+        'accounts/reset/<uidb64>/<token>/',
+        BlacklistingPasswordResetConfirmView.as_view(
+            template_name='registration/password_reset_confirm.html',
+            success_url=reverse_lazy('password_reset_complete'),
+        ),
+        name='password_reset_confirm',
+    ),
+    path(
+        'accounts/reset/done/',
+        auth_views.PasswordResetCompleteView.as_view(
+            template_name='registration/password_reset_complete.html',
+        ),
+        name='password_reset_complete',
+    ),
     path('logout/', views.logout_view, name='logout'),
     path('track/email-open/<str:tracking_token>/', views.track_email_open, name='track_email_open'),
     path('dashboard/', views.dashboard, name='dashboard'),
@@ -85,4 +124,5 @@ urlpatterns = [
     path('settings/', views.settings_page, name='settings_page'),
     path('settings/save/', views.save_settings, name='save_settings'),
     path('settings/test/', views.test_email_connection, name='test_email_connection'),
+    path('settings/password/', views.change_password, name='change_password'),
 ]

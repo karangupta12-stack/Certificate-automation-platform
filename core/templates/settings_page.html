@@ -78,6 +78,29 @@
     </aside>
 </div>
 
+<section class="panel" style="margin-top: 20px;">
+    <header class="panel-h">Change password</header>
+    <div class="panel-body">
+        <form method="post" action="{% url 'change_password' %}">
+            {% csrf_token %}
+            {% if password_form.non_field_errors %}
+                <div class="settings-help" role="alert">{{ password_form.non_field_errors }}</div>
+            {% endif %}
+            {% for field in password_form %}
+                <div class="settings-field">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}<div class="settings-help" role="alert">{{ field.errors }}</div>{% endif %}
+                    {% if field.help_text %}<div class="settings-help">{{ field.help_text|safe }}</div>{% endif %}
+                </div>
+            {% endfor %}
+            <div class="settings-actions">
+                <button type="submit" class="button button-primary">Change password</button>
+            </div>
+        </form>
+    </div>
+</section>
+
 <style>
     .settings-layout {
         display: grid;

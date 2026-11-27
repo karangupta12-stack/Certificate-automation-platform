@@ -21,6 +21,8 @@ from core.api_auth import (
     LoginAPIView,
     LogoutAPIView,
     MeAPIView,
+    PasswordResetAPIView,
+    PasswordResetConfirmAPIView,
     RefreshAPIView,
     RegisterAPIView,
 )
@@ -32,5 +34,15 @@ urlpatterns = [
     path('api/v1/auth/refresh/', RefreshAPIView.as_view(), name='api_auth_refresh'),
     path('api/v1/auth/logout/', LogoutAPIView.as_view(), name='api_auth_logout'),
     path('api/v1/auth/me/', MeAPIView.as_view(), name='api_auth_me'),
+    path(
+        'api/v1/auth/password-reset/',
+        PasswordResetAPIView.as_view(),
+        name='api_auth_password_reset',
+    ),
+    path(
+        'api/v1/auth/password-reset/confirm/',
+        PasswordResetConfirmAPIView.as_view(),
+        name='api_auth_password_reset_confirm',
+    ),
     path('', include('core.urls')),
 ]

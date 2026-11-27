@@ -1,7 +1,15 @@
 import uuid
+import re
 
+from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.cache import cache
+from django.test import override_settings
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
 
 
 from django.test import TestCase, Client
@@ -192,6 +200,199 @@ class DRFAuthTests(TestCase):
             format='json',
         )
         self.assertEqual(after_logout.status_code, 401)
+
+
+@override_settings(
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    SITE_URL='https://mailforge.example',
+    PASSWORD_RESET_TIMEOUT=3600,
+    ALLOWED_HOSTS=['attacker.example', 'testserver', '127.0.0.1', 'localhost'],
+)
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        self.api = APIClient()
+        self.user = User.objects.create_user(
+            username='reset-user',
+            email='reset@example.com',
+            password='StrongPassword!234',
+        )
+        cache.clear()
+        mail.outbox.clear()
+
+    def _request_reset_link(self):
+        response = self.client.post(
+            reverse('password_reset'),
+            {'email': self.user.email},
+            HTTP_HOST='attacker.example',
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('https://mailforge.example/accounts/reset/', mail.outbox[0].body)
+        self.assertNotIn('attacker.example', mail.outbox[0].body)
+        match = re.search(
+            r'https://mailforge\.example/accounts/reset/([^/]+)/([^\s/]+)',
+            mail.outbox[0].body,
+        )
+        self.assertIsNotNone(match)
+        return match.groups()
+
+    def test_api_reset_response_does_not_enumerate_users(self):
+        valid = self.api.post(
+            reverse('api_auth_password_reset'),
+            {'email': self.user.email},
+            format='json',
+        )
+        self.assertEqual(valid.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+
+        unknown = self.api.post(
+            reverse('api_auth_password_reset'),
+            {'email': 'unknown@example.com'},
+            format='json',
+        )
+        self.assertEqual(unknown.status_code, 200)
+        self.assertEqual(unknown.json(), valid.json())
+        self.assertEqual(len(mail.outbox), 1)
+
+        self.user.is_active = False
+        self.user.save(update_fields=['is_active'])
+        inactive = self.api.post(
+            reverse('api_auth_password_reset'),
+            {'email': self.user.email},
+            format='json',
+        )
+        self.assertEqual(inactive.status_code, 200)
+        self.assertEqual(inactive.json(), valid.json())
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_template_reset_link_changes_password_once(self):
+        uidb64, token = self._request_reset_link()
+        reset_url = reverse(
+            'password_reset_confirm',
+            kwargs={'uidb64': uidb64, 'token': token},
+        )
+        redirect_response = self.client.get(reset_url)
+        self.assertEqual(redirect_response.status_code, 302)
+        confirm_url = redirect_response['Location']
+        self.assertEqual(self.client.get(confirm_url).status_code, 200)
+
+        response = self.client.post(
+            confirm_url,
+            {
+                'new_password1': 'AnotherStrongPassword!789',
+                'new_password2': 'AnotherStrongPassword!789',
+            },
+        )
+        self.assertRedirects(response, reverse('password_reset_complete'))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('AnotherStrongPassword!789'))
+
+        reused_response = self.client.get(reset_url)
+        self.assertEqual(reused_response.status_code, 200)
+        self.assertFalse(reused_response.context['validlink'])
+
+    def test_expired_template_reset_token_is_rejected(self):
+        uidb64, token = self._request_reset_link()
+        reset_url = reverse(
+            'password_reset_confirm',
+            kwargs={'uidb64': uidb64, 'token': token},
+        )
+        with override_settings(PASSWORD_RESET_TIMEOUT=-1):
+            response = self.client.get(reset_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['validlink'])
+
+    def test_api_rejects_weak_password_and_blacklists_refresh_token(self):
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        token = default_token_generator.make_token(self.user)
+        weak = self.api.post(
+            reverse('api_auth_password_reset_confirm'),
+            {'uid': uid, 'token': token, 'new_password': '123'},
+            format='json',
+        )
+        self.assertEqual(weak.status_code, 400)
+        self.assertIn('new_password', weak.json())
+
+        refresh_token = str(RefreshToken.for_user(self.user))
+        success = self.api.post(
+            reverse('api_auth_password_reset_confirm'),
+            {
+                'uid': uid,
+                'token': token,
+                'new_password': 'AnotherStrongPassword!789',
+            },
+            format='json',
+        )
+        self.assertEqual(success.status_code, 200)
+        refresh_response = self.api.post(
+            reverse('api_auth_refresh'),
+            {'refresh': refresh_token},
+            format='json',
+        )
+        self.assertEqual(refresh_response.status_code, 401)
+
+        reused = self.api.post(
+            reverse('api_auth_password_reset_confirm'),
+            {
+                'uid': uid,
+                'token': token,
+                'new_password': 'DifferentStrongPassword!456',
+            },
+            format='json',
+        )
+        self.assertEqual(reused.status_code, 400)
+        self.assertIn('token', reused.json())
+
+    def test_api_password_reset_is_throttled(self):
+        route = reverse('api_auth_password_reset')
+        for attempt in range(5):
+            response = self.api.post(
+                route,
+                {'email': 'unknown@example.com'},
+                format='json',
+            )
+            self.assertEqual(response.status_code, 200, msg=f'attempt {attempt + 1}')
+        throttled = self.api.post(
+            route,
+            {'email': 'unknown@example.com'},
+            format='json',
+        )
+        self.assertEqual(throttled.status_code, 429)
+
+    def test_template_password_reset_is_throttled(self):
+        route = reverse('password_reset')
+        for attempt in range(5):
+            response = self.client.post(route, {'email': 'unknown@example.com'})
+            self.assertEqual(response.status_code, 302, msg=f'attempt {attempt + 1}')
+        throttled = self.client.post(route, {'email': 'unknown@example.com'})
+        self.assertEqual(throttled.status_code, 200)
+        self.assertContains(throttled, 'Too many password reset requests')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_settings_password_change_requires_current_password(self):
+        self.client.force_login(self.user)
+        wrong_password = self.client.post(
+            reverse('change_password'),
+            {
+                'old_password': 'incorrect',
+                'new_password1': 'AnotherStrongPassword!789',
+                'new_password2': 'AnotherStrongPassword!789',
+            },
+        )
+        self.assertEqual(wrong_password.status_code, 200)
+        self.assertContains(wrong_password, 'Your old password was entered incorrectly')
+
+        changed = self.client.post(
+            reverse('change_password'),
+            {
+                'old_password': 'StrongPassword!234',
+                'new_password1': 'AnotherStrongPassword!789',
+                'new_password2': 'AnotherStrongPassword!789',
+            },
+        )
+        self.assertRedirects(changed, reverse('settings_page'))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('AnotherStrongPassword!789'))
 
 
 class CrossUserIsolationTests(TestCase):

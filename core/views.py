@@ -6,8 +6,15 @@ from datetime import datetime
 from urllib import request
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
-from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth import (
+    authenticate,
+    get_user_model,
+    login,
+    logout,
+    update_session_auth_hash,
+)
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -1060,14 +1067,39 @@ def settings_page(request):
         if request.user.is_authenticated
         else None
     )
-    
+
     context = {
         'settings': mail_settings,
         'current_host': mail_settings.email_host if mail_settings else 'Not Set',
         'current_port': mail_settings.email_port if mail_settings else 'Not Set',
         'current_user': mail_settings.email_user if mail_settings else 'Not Set',
+        'password_form': PasswordChangeForm(request.user),
     }
     return render(request, 'settings_page.html', context)
+
+
+@login_required
+@require_POST
+def change_password(request):
+    form = PasswordChangeForm(request.user, request.POST)
+    if form.is_valid():
+        user = form.save()
+        update_session_auth_hash(request, user)
+        messages.success(request, 'Your password has been changed.')
+        return redirect('settings_page')
+
+    mail_settings = MailSettings.objects.filter(user=request.user).first()
+    return render(
+        request,
+        'settings_page.html',
+        {
+            'settings': mail_settings,
+            'current_host': mail_settings.email_host if mail_settings else 'Not Set',
+            'current_port': mail_settings.email_port if mail_settings else 'Not Set',
+            'current_user': mail_settings.email_user if mail_settings else 'Not Set',
+            'password_form': form,
+        },
+    )
 
 @login_required
 def save_settings(request):
