@@ -1,6 +1,7 @@
 # core/urls.py
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
+from . import google_oauth
 from . import views
 from . import certificate_views
 from .password_reset import (
@@ -10,6 +11,15 @@ from .password_reset import (
 )
 
 urlpatterns = [
+    path('auth/google/login/', google_oauth.google_login, name='google_login'),
+    path('auth/google/connect/', google_oauth.google_connect, name='google_connect'),
+    path('auth/google/callback/', google_oauth.google_callback, name='google_callback'),
+    path('auth/google/disconnect/', google_oauth.google_disconnect, name='google_disconnect'),
+    path('auth/google/dismiss/', google_oauth.dismiss_google_onboarding, name='google_dismiss'),
+    path('api/v1/auth/google/login/', google_oauth.GoogleLoginAPIView.as_view()),
+    path('api/v1/auth/google/connect/', google_oauth.GoogleConnectAPIView.as_view()),
+    path('api/v1/auth/google/callback/', google_oauth.GoogleCallbackAPIView.as_view()),
+    path('api/v1/auth/google/disconnect/', google_oauth.GoogleDisconnectAPIView.as_view()),
     path('', views.landing, name='landing'),
     path('login/', views.login_view, name='login'),
     path('register/', views.register_view, name='register'),

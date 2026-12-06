@@ -94,6 +94,18 @@ class EmailLog(models.Model):
     open_count = models.PositiveIntegerField(default=0)
     
 class MailSettings(models.Model):
+    auth_method = models.CharField(max_length=5, choices=[('smtp', 'SMTP'), ('oauth', 'Google OAuth')], default='smtp')
+
+    def set_google_refresh_token(self, raw_token):
+        self.google_refresh_token = (
+            self._get_fernet().encrypt(raw_token.encode()).decode() if raw_token else ''
+        )
+
+    def get_google_refresh_token(self):
+        if not self.google_refresh_token:
+            return ''
+        return self._get_fernet().decrypt(self.google_refresh_token.encode()).decode()
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -212,3 +224,13 @@ class GeneratedCertificate(models.Model):
 
     def __str__(self):
         return self.recipient_name
+
+
+class GoogleIdentity(models.Model):
+    subject = models.CharField(max_length=255, unique=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+
+class GoogleOAuthAttempt(models.Model):
+    state_digest = models.CharField(max_length=64, primary_key=True)
+    created_at = models.DateTimeField(auto_now_add=True)

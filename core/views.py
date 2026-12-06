@@ -43,6 +43,7 @@ from django.db.models import Count, Q, Sum
 import traceback
 from django.core.mail.backends.smtp import EmailBackend
 from .models import MailSettings
+from .services.google_mail import GmailBackend
 import concurrent.futures
 import zipfile
 from django.db import connection as db_conn
@@ -195,7 +196,7 @@ def process_email_batch(batch, subject, final_content, attachments, cert_data, m
         has_certificate=bool(cert_data),
     )
 
-    custom_backend = EmailBackend(
+    custom_backend = GmailBackend(mail_settings) if mail_settings.auth_method == 'oauth' else EmailBackend(
         host=mail_settings.email_host,
         port=mail_settings.email_port,
         username=mail_settings.email_user,
@@ -399,7 +400,7 @@ def send_bulk_emails_task(subject, body, recipients, campaign_id, attachments=[]
             failed_count=total_failed,
             total_duration_ms=round((time.perf_counter() - task_start_monotonic) * 1000, 2),
         )
-        return True
+        return not (total_failed and total_sent == 0)
 
     except Exception as e:
         import traceback
@@ -1124,6 +1125,7 @@ def save_settings(request):
             defaults={'email_user': ''},
         )
         
+        settings_obj.auth_method = 'smtp'
         settings_obj.email_host = request.POST.get('email_host', 'smtp.gmail.com')
         settings_obj.email_port = request.POST.get('email_port', 587)
         settings_obj.email_user = request.POST.get('email_user', '')
@@ -1149,7 +1151,7 @@ def test_email_connection(request):
             return JsonResponse({'success': False, 'error': 'Please save settings first!'})
 
         # Custom Backend Connection banayenge UI wali details se
-        backend = EmailBackend(
+        backend = GmailBackend(mail_settings) if mail_settings.auth_method == 'oauth' else EmailBackend(
             host=mail_settings.email_host,
             port=mail_settings.email_port,
             username=mail_settings.email_user,
@@ -1160,6 +1162,8 @@ def test_email_connection(request):
         )
         # Check connection
         backend.open()
+        if mail_settings.auth_method == 'oauth':
+            backend.check_connection()
         backend.close()
         return JsonResponse({'success': True})
     except Exception as e:

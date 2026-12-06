@@ -1,0 +1,9 @@
+﻿{% if not request.session.google_onboarding_dismissed and request.user.mail_settings.auth_method != 'oauth' %}
+<section class="panel panel-body" aria-label="Connect Google">
+    <h2>Connect with Google for Seamless Work</h2>
+    <p>Connect with Google for seamless sending — no App Password needed.</p>
+    <a class="button button-primary" href="{% url 'google_connect' %}">Connect with Google</a>
+    <a class="button" href="{% url 'settings_page' %}">Use SMTP App Password</a>
+    <form method="post" action="{% url 'google_dismiss' %}">{% csrf_token %}<button class="button" type="submit">Dismiss</button></form>
+</section>
+{% endif %}

@@ -21,19 +21,31 @@
 - Test settings disable dotenv before importing application settings and use an isolated in-memory SQLite database. The application database has not been migrated; PostgreSQL concurrency behavior was not exercised by these tests.
 - Migration 0011 adds upload tracking, certificate email identity, and a duplicate archive. Migration 0012 archives every original row in a duplicate group, retains the earliest contact, merges missing details, repairs scheduled recipient IDs, removes redundant active rows, and then enforces uniqueness. Conflicting original values remain in `RecipientDuplicateArchive`. Blank emails also share the per-user uniqueness rule.
 - Migration 0012 is intentionally irreversible; restoring duplicate active rows requires an explicit restore from the archive. Existing certificates without email identity use name matching; include Email in future certificate uploads to distinguish people with the same name.
-- Phase 2 and Phase 3 remain pending explicit approval.
+- Phase 2 was approved, including Google sign-in and onboarding. Phase 3 remains pending explicit approval.
 
 ## Phase 2: 1-Click "Connect with Google" (Gmail OAuth2) - Security First
 
-- Add `google-auth`, `google-auth-oauthlib`, and `google-api-python-client` to `requirements.txt` and install in `.\venv`.
+- Add `google-auth`, `google-auth-oauthlib`, and `google-api-python-client` to `requirements.txt`. The user installed dependencies in `.\venv`; do not run pip install during this phase.
 - Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` (default `http://127.0.0.1:8000/auth/google/callback/`) in `email_sender/settings.py` and `.env.example`.
 - Add `MailSettings.auth_method` (`oauth` vs `smtp`, default `smtp`) plus migration. Encrypt/decrypt `google_refresh_token` at rest using Fernet (`ENCRYPTION_KEY`) via `set_google_refresh_token()` and `get_google_refresh_token()`.
-- Implement `/auth/google/connect/`, `/auth/google/callback/`, `/auth/google/disconnect/`, and DRF endpoints under `/api/v1/auth/google/`. Use cryptographically random single-use state (`secrets.token_urlsafe` + `hmac.compare_digest`), PKCE (S256), and ONLY these scopes: `['https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/userinfo.email', 'openid']`. Never log tokens or secrets.
+- Implement `/auth/google/login/` and Continue with Google on Login and Register. Use `openid`, `userinfo.email`, and `userinfo.profile` for sign-in. Link existing accounts only for a verified Google email; new users have unusable passwords. Unverified email addresses must not become local password-reset addresses.
+- Implement `/auth/google/connect/`, `/auth/google/callback/`, `/auth/google/disconnect/`, and DRF login/connect/callback/disconnect endpoints under `/api/v1/auth/google/`. Use cryptographically random single-use state (`secrets.token_urlsafe` + `hmac.compare_digest`), PKCE (S256), and nonce verification. Gmail connection scopes are ONLY `['https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/userinfo.email', 'openid']`. Never log tokens or secrets.
+- Show dismissible Connect with Google onboarding on Dashboard and Compose for users without an active Google connection; keep SMTP App Password available.
 - Update immediate bulk sending (`core/views.py`) and scheduled sending (`core/services/scheduler.py`) to send MIME emails (HTML + open-tracking pixel + attachments + certificate PDF) via Gmail API `users().messages().send()` when `auth_method == 'oauth'`. Keep SMTP App Password fallback and handle `RefreshError` / revoked tokens cleanly.
 - Add a prominent "Connect with Google (No App Password Needed)" card and Disconnect button in `core/templates/settings_page.html`, keeping SMTP App Password below.
 - Add `core/test_google_oauth.py`: invalid/missing state rejection, Fernet encryption at rest, Gmail send with tracking pixel and certificate attachment, revoked token handling, and SMTP fallback.
 - Run `.\venv\Scripts\python.exe manage.py check` and `.\venv\Scripts\python.exe manage.py test`.
 - Commit Phase 2 locally, STOP, and ask for explicit approval for Phase 3.
+
+### Phase 2 implementation and verification notes
+
+- Browser sign-in and Gmail connection share `/auth/google/callback/`. Google sign-in requests profile identity only; Gmail sending requires the separate Connect consent. API starts return `authorization_url`; preserve the session cookie through the callback. API login callbacks return access/refresh JWTs as JSON, never in redirect URLs. JWT-authenticated Connect binds the browser session to its owner.
+- State expires after 10 minutes, is bound to the initiating session/user and purpose, and is claimed once in the database before token exchange. Refresh tokens are Fernet-encrypted; migration 0013 also encrypts any legacy plaintext refresh tokens. Disconnect deletes the locally stored refresh token and selects SMTP; users can also revoke app access from their Google account.
+- Immediate and scheduled campaigns use the same MIME assembly and backend selection. Gmail receives HTML, tracking pixels, attachments and certificate PDFs. A revoked connection reports a reconnect instruction and never silently sends via SMTP. Saving the SMTP form explicitly selects SMTP.
+- Verification uses `DJANGO_SETTINGS_MODULE=email_sender.test_settings` to keep dotenv disabled and use isolated SQLite. Google network calls are mocked in tests; no real consent or email sending is performed. Live database migrations remain unapplied.
+- Phase 2 verification passed: `manage.py check`, `manage.py makemigrations --check --dry-run`, and all 123 tests via `manage.py test --noinput` (including 19 OAuth tests).
+- Deployment needs Google OAuth client credentials in the process environment, the configured redirect URI registered in Google Cloud, Gmail API enabled, and migrations applied. No `.env` access or modification is performed by this work.
+- Phase 3 security scans are not run until explicit approval.
 
 ## Phase 3: Security Scan & Audit
 

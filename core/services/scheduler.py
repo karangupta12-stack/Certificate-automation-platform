@@ -62,6 +62,8 @@ def deserialize_payload(payload):
 
 
 def register_scheduled_job(scheduler, scheduled_campaign):
+    # The scheduled entry point uses send_bulk_emails_task/process_email_batch,
+    # which selects Gmail OAuth or SMTP from the campaign owner's MailSettings.
     from ..views import execute_scheduled_campaign
 
     logger.info(
