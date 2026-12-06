@@ -463,7 +463,11 @@
                     <div class="certificate-field certificate-field-span">
                         <label for="certificateNamesFile">Or upload a CSV or Excel file</label>
                         <input class="" id="certificateNamesFile" name="names_file" type="file" accept=".csv,.xlsx,.xlsm,.xls">
-                        <div class="certificate-help u-mt-1">The file needs a mapped Name column and must be no larger than 5 MB.</div>
+                        <div class="certificate-help u-mt-1">Include a Name column and, when available, an Email column to match recipients. Maximum 5 MB. Names alone are matched by name.</div>
+                    </div>
+                    <div class="certificate-field certificate-field-span">
+                        <label><input type="checkbox" name="regenerate" value="true"> Regenerate certificates that already exist</label>
+                        <div class="certificate-help">Existing certificates for this template are skipped by default.</div>
                     </div>
                 </div>
 

@@ -29,8 +29,40 @@ class Recipient(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'email'], name='unique_recipient_per_user'),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.email = (self.email or '').strip().lower()
+        if kwargs.get('update_fields'):
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'email'}
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.email
+
+
+class ContactUpload(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    file_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'file_hash'], name='unique_contact_upload_per_user'),
+        ]
+
+
+class RecipientDuplicateArchive(models.Model):
+    """Original rows retained by the deduplication migration, including conflicts."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    original_recipient_id = models.BigIntegerField(unique=True)
+    kept_recipient_id = models.BigIntegerField()
+    data = models.JSONField()
+
 
 class EmailCampaign(models.Model):
     user = models.ForeignKey(
@@ -162,6 +194,7 @@ class GeneratedCertificate(models.Model):
         related_name='generated_certificates',
     )
     recipient_name = models.CharField(max_length=255, db_index=True)
+    recipient_email = models.EmailField(blank=True, default='', db_index=True)
     template = models.ForeignKey(
         CertificateTemplate,
         null=True,

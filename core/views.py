@@ -21,7 +21,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -33,6 +33,7 @@ from .services.scheduler import (
     schedule_campaign,
 )
 import threading
+import hashlib
 import uuid
 import csv
 from django.core.files.storage import default_storage
@@ -45,7 +46,7 @@ from .models import MailSettings
 import concurrent.futures
 import zipfile
 from django.db import connection as db_conn
-from .services.recipient_import import parse_recipient_upload
+from .services.recipient_import import import_recipients, parse_recipient_upload
 
 
 logger = logging.getLogger(__name__)
@@ -810,12 +811,19 @@ def upload_excel(request):
         excel_file = request.FILES['excel_file']
 
         try:
-            objs = parse_recipient_upload(excel_file)
-            for obj in objs:
-                obj.user = request.user
-            Recipient.objects.bulk_create(objs)
-
-            messages.success(request, f"Imported {len(objs)} contacts successfully.")
+            digest = hashlib.sha256()
+            for chunk in excel_file.chunks():
+                digest.update(chunk)
+            excel_file.seek(0)
+            objs = parse_recipient_upload(excel_file, allow_csv=True)
+            result = import_recipients(
+                request.user, objs,
+                duplicate_action=request.POST.get('duplicate_action', 'skip'),
+                file_hash=digest.hexdigest(),
+            )
+            messages.success(request, result.summary())
+            if result.repeated_file:
+                messages.warning(request, 'This exact file was already uploaded earlier.')
 
         except Exception as e:
             messages.error(request, f"Excel import error: {str(e)}")
@@ -850,16 +858,18 @@ def manage_contacts(request):
 @login_required
 def add_contact(request):
     if request.method == "POST":
-        Recipient.objects.create(
-            user=request.user,
-            name=request.POST.get('name'),
-            college=request.POST.get('college'),
-            year=request.POST.get('year'),
-            email=request.POST.get('email'),
-            mobile=request.POST.get('mobile'),
-            event_name=request.POST.get('event_name')
-        )
-        messages.success(request, "New contact added successfully!")
+        contact = Recipient(**{
+            field: request.POST.get(field, '')
+            for field in ('name', 'college', 'year', 'email', 'mobile', 'event_name')
+        })
+        try:
+            result = import_recipients(
+                request.user, [contact],
+                duplicate_action=request.POST.get('duplicate_action', 'skip'),
+            )
+            messages.success(request, result.summary())
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
         return redirect('manage_contacts')
     return redirect('manage_contacts')
 
@@ -874,7 +884,12 @@ def edit_contact(request, id):
         contact.email = request.POST.get('email')
         contact.mobile = request.POST.get('mobile')
         contact.event_name = request.POST.get('event_name')
-        contact.save()
+        try:
+            with transaction.atomic():
+                contact.save()
+        except IntegrityError:
+            messages.error(request, 'A contact with this email already exists. No changes were saved.')
+            return redirect('manage_contacts')
         messages.success(request, "Contact updated successfully!")
         return redirect('manage_contacts')
     return redirect('manage_contacts')

@@ -252,11 +252,16 @@
                     {% csrf_token %}
                     <label class="dash-drop u-mb-3" for="excelFile" data-dash-drop>
                         <span class="dash-drop-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg></span>
-                        <span class="dash-drop-title">Drop your Excel file here</span>
-                        <span class="dash-drop-sub">or click to browse (.xlsx / .xls)</span>
+                        <span class="dash-drop-title">Drop your Excel or CSV file here</span>
+                        <span class="dash-drop-sub">or click to browse (.xlsx / .xls / .csv)</span>
                         <span class="dash-drop-file" data-drop-file></span>
-                        <input type="file" id="excelFile" name="excel_file" required accept=".xlsx, .xls">
+                        <input type="file" id="excelFile" name="excel_file" required accept=".xlsx,.xls,.xlsm,.csv">
                     </label>
+                    <label for="uploadDuplicateAction">Existing contacts</label>
+                    <select id="uploadDuplicateAction" name="duplicate_action">
+                        <option value="skip" selected>Skip duplicates</option>
+                        <option value="update">Update existing contact details</option>
+                    </select>
                     <p class="u-mb-3" style="color: var(--text-2); font-size: 12px;">Needs a name and email column. College, year and event are optional.</p>
                     <button type="submit" class="button button-primary u-w-100">Import contacts</button>
                 </form>

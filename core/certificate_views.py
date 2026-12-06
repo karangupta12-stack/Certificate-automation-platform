@@ -190,7 +190,7 @@ def delete_certificate_template_view(request, template_id):
     return redirect('certificate_management')
 
 
-def _certificate_names(request):
+def _certificate_recipients(request):
     manual_names = request.POST.get('names', '')
     names_upload = request.FILES.get('names_file')
     if manual_names.strip() and names_upload:
@@ -201,10 +201,8 @@ def _certificate_names(request):
         if not names_upload.name.lower().endswith(('.csv', '.xlsx', '.xlsm', '.xls')):
             raise ValidationError('Upload a CSV or Excel file.')
         try:
-            names = [
-                recipient.name
-                for recipient in parse_recipient_upload(names_upload, allow_csv=True)
-            ]
+            recipients = parse_recipient_upload(names_upload, allow_csv=True)
+            entries = [(recipient.name, recipient.email) for recipient in recipients]
         except Exception as exc:
             logger.warning(
                 'Certificate names file could not be parsed (%s).',
@@ -212,7 +210,8 @@ def _certificate_names(request):
             )
             raise ValidationError('The names file could not be parsed.') from exc
     else:
-        names = [name.strip() for name in manual_names.splitlines() if name.strip()]
+        entries = [(name.strip(), '') for name in manual_names.splitlines() if name.strip()]
+    names = [name for name, email in entries]
     if not names:
         raise ValidationError('Provide at least one recipient name.')
     if len(names) > MAX_CERTIFICATE_NAMES:
@@ -224,7 +223,7 @@ def _certificate_names(request):
             raise ValidationError('Recipient names must be 255 characters or fewer.')
     if any(not name.strip() for name in names):
         raise ValidationError('Every imported row must contain a recipient name.')
-    return names
+    return entries
 
 
 def _generation_settings(data, template):
@@ -368,7 +367,7 @@ def preview_certificate_generation(request):
 def generate_certificates(request):
     try:
         template = CertificateTemplate.objects.get(pk=request.POST.get('template_id'), user=request.user)
-        names = _certificate_names(request)
+        recipients = _certificate_recipients(request)
         settings_snapshot = _generation_settings(request.POST, template)
     except CertificateTemplate.DoesNotExist:
         return _management_page(
@@ -390,12 +389,20 @@ def generate_certificates(request):
         )
 
     generated_count = 0
+    skipped_count = 0
+    regenerate = request.POST.get('regenerate', '').lower() in {'true', '1', 'on'}
     failures = []
     cleanup_failed = False
-    for name in names:
+    for name, email in recipients:
         try:
-            create_generated_certificate(template, name, settings_snapshot, user=request.user)
-            generated_count += 1
+            certificate = create_generated_certificate(
+                template, name, settings_snapshot, user=request.user,
+                recipient_email=email, regenerate=regenerate,
+            )
+            if certificate is None:
+                skipped_count += 1
+            else:
+                generated_count += 1
         except GeneratedCertificateError as exc:
             logger.error('Certificate generation failed for a recipient: %s', exc)
             failures.append(name)
@@ -409,6 +416,8 @@ def generate_certificates(request):
             request,
             f'Generated and saved {generated_count} certificate(s); no email was sent.',
         )
+    if skipped_count:
+        messages.info(request, f'{skipped_count} skipped (certificate already exists for this template).')
     if failures:
         messages.error(
             request,

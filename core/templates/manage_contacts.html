@@ -278,6 +278,13 @@
                 {% csrf_token %}
                 <div class="ui-modal-body">
                     <div class="contact-form-field u-mb-3">
+                        <label for="contactDuplicateAction">Existing contacts</label>
+                        <select id="contactDuplicateAction" name="duplicate_action">
+                            <option value="skip" selected>Skip duplicates</option>
+                            <option value="update">Update existing contact details</option>
+                        </select>
+                    </div>
+                    <div class="contact-form-field u-mb-3">
                         <label for="contactName">Name</label>
                         <input type="text" id="contactName" name="name" class="" required placeholder="Full name">
                     </div>

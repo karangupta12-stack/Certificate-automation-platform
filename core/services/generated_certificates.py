@@ -5,8 +5,10 @@ from pathlib import Path
 
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.db.models import Q
+from django.db.models.functions import Lower, Trim
 
-from ..models import GeneratedCertificate
+from ..models import CertificateTemplate, GeneratedCertificate
 
 
 logger = logging.getLogger(__name__)
@@ -20,10 +22,35 @@ class GeneratedCertificateCleanupError(GeneratedCertificateError):
     pass
 
 
-def create_generated_certificate(template, recipient_name, settings_snapshot, user=None):
+@transaction.atomic
+def create_generated_certificate(
+    template, recipient_name, settings_snapshot, user=None, *, recipient_email='', regenerate=False,
+):
+    owner = user or template.user
+    # Lock the template so concurrent requests cannot both issue the same recipient.
+    template = CertificateTemplate.objects.select_for_update().get(pk=template.pk, user=owner)
+    recipient_name = recipient_name.strip()
+    recipient_email = (recipient_email or '').strip().lower()
+    existing = GeneratedCertificate.objects.filter(user=owner, template=template).annotate(
+        normalized_name=Lower(Trim('recipient_name')),
+    )
+    if recipient_email:
+        # Older certificates have no email; retain name matching for those records.
+        identity = Q(recipient_email=recipient_email) | Q(
+            recipient_email='', normalized_name=recipient_name.lower(),
+        )
+    else:
+        identity = Q(normalized_name=recipient_name.lower())
+    if regenerate is not True and existing.filter(identity).exists():
+        return None
+    return _create_generated_certificate(template, recipient_name, settings_snapshot, owner, recipient_email)
+
+
+def _create_generated_certificate(template, recipient_name, settings_snapshot, user, recipient_email):
     certificate = GeneratedCertificate(
-        user=user or template.user,
+        user=user,
         recipient_name=recipient_name,
+        recipient_email=recipient_email,
         template=template,
         template_name_snapshot=template.name,
         generation_settings=settings_snapshot,
