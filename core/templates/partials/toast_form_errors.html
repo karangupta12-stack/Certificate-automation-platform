@@ -1,0 +1,2 @@
+﻿{% for err in toast_form.non_field_errors %}<span data-toast-type="error">{{ err }}</span>{% endfor %}
+{% for field in toast_form %}{% for err in field.errors %}<span data-toast-type="error">{{ field.label }}: {{ err }}</span>{% endfor %}{% endfor %}

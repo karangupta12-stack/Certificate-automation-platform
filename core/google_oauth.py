@@ -11,8 +11,8 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import HttpResponseBadRequest, JsonResponse
-from django.shortcuts import redirect
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.cache import never_cache
@@ -32,6 +32,11 @@ EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email'
 PROFILE_SCOPE = 'https://www.googleapis.com/auth/userinfo.profile'
 
 
+def oauth_error(request, message):
+    template = 'notification_error.html' if request.user.is_authenticated else 'login.html'
+    return render(request, template, {'error': message}, status=400)
+
+
 def make_flow(attempt):
     return Flow.from_client_config({'web': {
         'client_id': settings.GOOGLE_CLIENT_ID,
@@ -44,7 +49,7 @@ def make_flow(attempt):
 
 def begin(request, purpose, *, api=False):
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
-        return HttpResponseBadRequest('Google sign-in is not configured yet.')
+        return oauth_error(request, 'Google sign-in is not configured yet.')
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(64)
     attempt = {
@@ -114,7 +119,7 @@ def google_callback(request):
     attempt = request.session.pop('google_oauth', None)
     state = request.GET.get('state', '')
     if not attempt:
-        return HttpResponseBadRequest('Invalid or expired Google sign-in state.')
+        return oauth_error(request, 'Invalid or expired Google sign-in state.')
     valid_state = hmac.compare_digest(state.encode(), attempt['state'].encode())
     digest = hashlib.sha256(attempt['state'].encode()).hexdigest()
     # A database claim also prevents concurrent callback replay across workers.
@@ -123,7 +128,7 @@ def google_callback(request):
     if (not valid_state or not claimed or time.time() - attempt['created'] > 600
             or current_user != attempt['user_id'] or not request.GET.get('code')
             or request.GET.get('error')):
-        return HttpResponseBadRequest('Invalid or expired Google sign-in state.')
+        return oauth_error(request, 'Invalid or expired Google sign-in state.')
     try:
         flow = make_flow(attempt)
         flow.fetch_token(code=request.GET['code'])
@@ -169,7 +174,7 @@ def google_callback(request):
         return redirect('dashboard')
     except Exception:
         # Provider exceptions can contain authorization codes, tokens and secrets.
-        return HttpResponseBadRequest('Google authorization failed. Please try again or reconnect in Settings.')
+        return oauth_error(request, 'Google authorization failed. Please try again or reconnect in Settings.')
 
 
 @require_POST

@@ -1,0 +1,93 @@
+<style>
+.mf-toast-stack{position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:12px;width:min(390px,calc(100vw - 32px));pointer-events:none}
+.mf-toast{--toast-color:#2563eb;position:relative;display:flex;align-items:flex-start;gap:12px;padding:17px 16px 21px;border:1px solid var(--border,#e2e8f0);border-left:4px solid var(--toast-color);border-radius:12px;background:var(--surface,#fff);color:var(--text,#172033);box-shadow:0 12px 36px #0f172a24;pointer-events:auto;overflow:hidden;animation:mf-toast-in .24s ease-out;font:14px/1.5 system-ui,sans-serif}
+.mf-toast[data-type=success]{--toast-color:#15803d}.mf-toast[data-type=error]{--toast-color:#dc2626}.mf-toast[data-type=warning]{--toast-color:#b45309}
+.mf-toast-icon{color:var(--toast-color);font-size:20px;line-height:1.2}.mf-toast-message{flex:1;overflow-wrap:anywhere;white-space:pre-line}.mf-toast-close{border:0;background:transparent;color:inherit;font-size:24px;cursor:pointer;padding:0 4px;line-height:1}.mf-toast-close:focus-visible{outline:2px solid var(--toast-color);outline-offset:3px}
+.mf-toast-progress{position:absolute;bottom:0;left:0;width:100%;height:3px;background:var(--toast-color);transform-origin:left}.mf-toast.is-leaving{animation:mf-toast-out .2s ease-in forwards}.mf-toast-source{display:none!important}
+@keyframes mf-toast-in{from{opacity:0;transform:translateX(25px)}to{opacity:1;transform:translateX(0)}}@keyframes mf-toast-out{to{opacity:0;transform:translateX(25px)}}
+@media(prefers-reduced-motion:reduce){.mf-toast,.mf-toast.is-leaving{animation:none}}
+</style>
+<div id="mf-toast-stack" class="mf-toast-stack" aria-label="Notifications"></div>
+<div id="mf-toast-seeds" hidden>
+{% for message in messages %}<span data-toast-type="{{ message.tags|default:'info' }}">{{ message }}</span>{% endfor %}
+{% if error %}<span data-toast-type="error">{{ error }}</span>{% endif %}
+{% if generation_error %}<span data-toast-type="error">{{ generation_error }}</span>{% endif %}
+{% if toast_info %}<span data-toast-type="info">{{ toast_info }}</span>{% endif %}
+{% for err in errors %}<span data-toast-type="error">{{ err }}</span>{% endfor %}
+{% include 'partials/toast_form_errors.html' with toast_form=form %}
+{% include 'partials/toast_form_errors.html' with toast_form=password_form %}
+</div>
+<script>
+(function () {
+    'use strict';
+    if (window.showToast) return;
+    var icons = {success: '✓', error: '!', warning: '⚠', info: 'i'};
+    var observer;
+    window.showToast = function (message, type = 'info', duration = 4500) {
+        var text = String(message == null ? '' : message).trim();
+        if (!text) return;
+        type = String(type).split(/\s+/).find(function (tag) { return Object.hasOwn(icons, tag); }) || 'info';
+        if (Array.from(document.querySelectorAll('.mf-toast:not(.is-leaving)')).some(function (item) { return item.dataset.type === type && item.querySelector('.mf-toast-message').textContent === text; })) return;
+        duration = Number(duration);
+        if (!Number.isFinite(duration) || duration <= 0) duration = 4500;
+        var toast = document.createElement('div');
+        toast.className = 'mf-toast'; toast.dataset.type = type;
+        toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+        toast.setAttribute('aria-atomic', 'true');
+        var icon = document.createElement('span'); icon.className = 'mf-toast-icon'; icon.textContent = icons[type]; icon.setAttribute('aria-hidden', 'true');
+        var body = document.createElement('span'); body.className = 'mf-toast-message'; body.textContent = text;
+        var close = document.createElement('button'); close.className = 'mf-toast-close'; close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Dismiss notification');
+        var bar = document.createElement('span'); bar.className = 'mf-toast-progress'; bar.setAttribute('aria-hidden', 'true');
+        toast.append(icon, body, close, bar);
+        document.getElementById('mf-toast-stack').appendChild(toast);
+        var remaining = duration, started, timer, closed = false, hovered = false, focused = false;
+        function dismiss() { if (closed) return; closed = true; clearTimeout(timer); toast.classList.add('is-leaving'); setTimeout(function () { toast.remove(); }, 200); }
+        function pause() { if (closed || !timer) return; remaining = Math.max(0, remaining - (performance.now() - started)); clearTimeout(timer); timer = null; bar.style.transition = 'none'; bar.style.transform = 'scaleX(' + remaining / duration + ')'; }
+        function resume() { if (closed || hovered || focused || timer) return; started = performance.now(); bar.style.transition = 'none'; bar.style.transform = 'scaleX(' + remaining / duration + ')'; void bar.offsetWidth; bar.style.transition = 'transform ' + remaining + 'ms linear'; bar.style.transform = 'scaleX(0)'; timer = setTimeout(dismiss, remaining); }
+        toast.addEventListener('mouseenter', function () { hovered = true; pause(); });
+        toast.addEventListener('mouseleave', function () { hovered = false; resume(); });
+        toast.addEventListener('focusin', function () { focused = true; pause(); });
+        toast.addEventListener('focusout', function (event) { if (!toast.contains(event.relatedTarget)) { focused = false; resume(); } });
+        close.addEventListener('click', dismiss); resume();
+        return dismiss;
+    };
+    function init() {
+        if (!document.getElementById('mf-toast-stack')) return;
+        if (observer) observer.disconnect();
+        var seen = new Set();
+        document.querySelectorAll('#mf-toast-seeds [data-toast-type]').forEach(function (seed) {
+            var text = seed.textContent.trim(); var key = seed.dataset.toastType + text;
+            if (!seen.has(key)) { window.showToast(text, seed.dataset.toastType); seen.add(key); }
+        });
+        var seeds = document.getElementById('mf-toast-seeds');
+        if (seeds) seeds.remove();
+        // Bridge legacy AJAX feedback while callers migrate to showToast directly.
+        var previous = new WeakMap();
+        function captureFeedback() {
+            document.querySelectorAll('.flash-banner, .auth-error, .compose-error, #certificatePreviewError, #testResult, .settings-help[role="alert"]').forEach(function (node) {
+                var text = node.textContent.trim();
+                if (node.hidden || node.classList.contains('is-hidden') || !text) { previous.delete(node); return; }
+                if (previous.get(node) === text) return;
+                previous.set(node, text);
+                var type = node.dataset.state || (node.classList.contains('success') ? 'success' : 'error');
+                window.showToast(text, type === 'pending' ? 'info' : type);
+                node.classList.add('mf-toast-source');
+            });
+        }
+        captureFeedback();
+        observer = new MutationObserver(captureFeedback);
+        observer.observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['hidden','class','data-state']});
+    }
+    document.addEventListener('invalid', function (event) {
+            var field = event.target; var label = field.labels && field.labels[0];
+            window.showToast((label ? label.textContent.trim() + ': ' : '') + field.validationMessage, 'error');
+    }, true);
+    document.addEventListener('turbo:load', init);
+    document.addEventListener('turbo:before-cache', function () {
+        if (observer) observer.disconnect();
+        var stack = document.getElementById('mf-toast-stack');
+        if (stack) stack.replaceChildren();
+    });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true}); else init();
+})();
+</script>

@@ -1,6 +1,6 @@
 # CODEX workflow
 
-Status: Phase 1 and Phase 2, including the single-step Google login follow-up, are COMPLETE. Phase 3 remains pending explicit approval.
+Status: Phases 1, 2 and 3 are COMPLETE, including single-step Google login and unified toast notifications. Local verification is complete; final user approval is pending. No push or live database migration was performed.
 
 ## Strict rules
 
@@ -23,7 +23,7 @@ Status: Phase 1 and Phase 2, including the single-step Google login follow-up, a
 - Test settings disable dotenv before importing application settings and use an isolated in-memory SQLite database. The application database has not been migrated; PostgreSQL concurrency behavior was not exercised by these tests.
 - Migration 0011 adds upload tracking, certificate email identity, and a duplicate archive. Migration 0012 archives every original row in a duplicate group, retains the earliest contact, merges missing details, repairs scheduled recipient IDs, removes redundant active rows, and then enforces uniqueness. Conflicting original values remain in `RecipientDuplicateArchive`. Blank emails also share the per-user uniqueness rule.
 - Migration 0012 is intentionally irreversible; restoring duplicate active rows requires an explicit restore from the archive. Existing certificates without email identity use name matching; include Email in future certificate uploads to distinguish people with the same name.
-- Phase 2 was approved, including Google sign-in and onboarding. Phase 3 remains pending explicit approval.
+- Phase 2 was approved, including Google sign-in and onboarding. Phase 3 was approved and completed with the toast follow-up.
 
 ## Phase 2: 1-Click "Connect with Google" (Gmail OAuth2) - Security First
 
@@ -47,10 +47,23 @@ Status: Phase 1 and Phase 2, including the single-step Google login follow-up, a
 - Verification uses `DJANGO_SETTINGS_MODULE=email_sender.test_settings` to keep dotenv disabled and use isolated SQLite. Google network calls are mocked in tests; no real consent or email sending is performed. Live database migrations remain unapplied.
 - Phase 2 verification passed: `manage.py check`, `manage.py makemigrations --check --dry-run`, and all 123 tests via `manage.py test --noinput` (including 19 OAuth tests). The single-step login follow-up also passed `manage.py check` and all 126 tests, including existing Connect, Disconnect and SMTP fallback coverage.
 - Deployment needs Google OAuth client credentials in the process environment, the configured redirect URI registered in Google Cloud, Gmail API enabled, and migrations applied. No `.env` access or modification is performed by this work.
-- Phase 3 security scans are not run until explicit approval.
+- Phase 3 security scans were authorized and completed with the toast follow-up below.
 
 ## Phase 3: Security Scan & Audit
 
 - Run `.\venv\Scripts\python.exe manage.py check --deploy`, Bandit (install in `.\venv` if needed), and `pip-audit`.
 - Audit git diff for hardcoded secrets, missing `@login_required` / `IsAuthenticated`, and missing `user=request.user` scoping. Exclude `.env` from all inspection and staging.
 - Fix High/Medium issues, rerun tests, commit locally, print a Security Audit Report, and STOP for final user approval.
+
+
+## Unified notifications and Phase 3 Security Audit Report ? COMPLETE
+
+- Added reusable `partials/toast.html` and form-error partial across authenticated pages, login, registration and password-reset pages. Django messages, field/non-field validation, context errors, native browser validation and AJAX feedback use the floating stack. OAuth failures now render through the same UI.
+- Toasts support success/error/warning/info, accessible live roles, text-only message insertion, manual dismissal, a progress bar, 4500ms timeout, hover/focus pause, reduced motion, duplicate suppression and Turbo navigation. JavaScript callers use `window.showToast(message, type, duration)`.
+- Verification: `manage.py check` passed; all 131 tests passed via `manage.py test --noinput`; `node core/tests_js/toast.test.cjs` passed timing, hover, dismissal, deduplication and text-safety checks. Django verification used `email_sender.test_settings`, isolated SQLite and disabled dotenv loading.
+- Bandit scanned application Python and migrations, excluding test fixtures: 0 High, 0 Medium, 13 Low findings. Two B608 migration warnings were reviewed as false positives: identifiers originate from Django model metadata and are quoted with `quote_name`; UUID and row ID values use bound parameters. Narrow `nosec B608` annotations document those reviewed statements. Remaining Low findings are OAuth endpoint literals, intentionally empty cleared credentials, reset-message/rate-limit constants, and existing best-effort database-connection cleanup.
+- `pip-audit --local` audited 73 installed packages and reported no known vulnerabilities. No dependency installation or upgrade was needed.
+- Removed the unused hardcoded Django secret and strengthened the isolated test secret. Added opt-in `MAILFORGE_HTTPS=true` to enable HTTPS redirect, secure session/CSRF cookies and one-year HSTS. Keep it unset for HTTP localhost OAuth development.
+- `manage.py check --deploy` was run without reading `.env`. Initial local-profile warnings identified missing HTTPS settings and the old weak test secret. Rechecking with the HTTPS profile and generated test secret leaves only W005 (HSTS include-subdomains) and W021 (HSTS preload). These deployment-policy warnings are intentionally retained: enabling them requires confirmation that the real domain and all relevant subdomains support HTTPS. Actual production secrets, reverse-proxy behavior and live Google consent were not inspected or exercised.
+- Reviewed changed code for secrets, authentication boundaries and user ownership: authenticated actions retain login/DRF permission checks; OAuth identity callbacks are public intentionally and enforce session-bound, expiring, single-use state, nonce and PKCE; MailSettings writes are owner-scoped; toast content is escaped in templates and inserted via textContent. No unresolved High/Medium issue was identified in this scoped review.
+- `.env` was never read, printed, modified or staged. Nothing was pushed. STOP for final user approval.

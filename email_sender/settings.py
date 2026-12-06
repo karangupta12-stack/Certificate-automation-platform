@@ -25,7 +25,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-@z!%@8o1t9-1aav)4p)!49fb5^h&)burc0ba7##65a-jqt#1&0'
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -274,3 +273,9 @@ LOGGING = {
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
 GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET', '')
 GOOGLE_REDIRECT_URI = os.getenv('GOOGLE_REDIRECT_URI', 'http://127.0.0.1:8000/auth/google/callback/')
+
+# Enable the HTTPS deployment profile explicitly; localhost OAuth remains HTTP.
+SECURE_SSL_REDIRECT = os.getenv('MAILFORGE_HTTPS', '').lower() == 'true'
+SESSION_COOKIE_SECURE = SECURE_SSL_REDIRECT
+CSRF_COOKIE_SECURE = SECURE_SSL_REDIRECT
+SECURE_HSTS_SECONDS = 31536000 if SECURE_SSL_REDIRECT else 0

@@ -27,6 +27,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
+{% include 'partials/toast.html' %}
     <div class="app">
         <aside class="app-sidebar sidebar" id="app-sidebar" data-sidebar aria-label="Main navigation">
             <a href="{% url 'dashboard' %}" class="brand-area">
@@ -131,14 +132,6 @@
             </header>
 
             <main class="main-content">
-                {% if messages %}
-                    {% for message in messages %}
-                        <div class="flash-banner {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">
-                            <span>{{ message }}</span>
-                            <button type="button" class="flash-dismiss" data-flash-dismiss aria-label="Dismiss message">&times;</button>
-                        </div>
-                    {% endfor %}
-                {% endif %}
                 {% block content %}{% endblock %}
             </main>
         </div>

@@ -208,7 +208,7 @@
                     }).catch(function (error) {
                         button.disabled = false;
                         button.textContent = 'Cancel';
-                        window.alert(error.message);
+                        window.showToast(error.message, 'error');
                     });
                 });
             });

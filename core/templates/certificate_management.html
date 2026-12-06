@@ -406,11 +406,7 @@
     }
 </style>
 
-{% if generation_error %}
-    <div class="flash-banner danger" role="alert">
-        <span>{{ generation_error }}</span>
-    </div>
-{% endif %}
+
 
 <nav class="tabs certificate-tabs" aria-label="Certificate management sections" role="tablist">
     <a href="#generate" id="certificateGenerateTab" role="tab" aria-controls="certificateGeneratePanel" aria-selected="true">Generate</a>
@@ -844,6 +840,7 @@
                 window.initializeCertificateManagement();
             } catch (error) {
                 if (error.name === 'AbortError' || requestId !== window.certificateLibraryRequestId) return;
+                window.showToast(error.message || 'Certificate search failed.', 'error');
                 if (errorMessage) {
                     errorMessage.textContent = error.message || 'Certificate search failed.';
                     errorMessage.hidden = false;
@@ -888,7 +885,7 @@
                 var selected = document.querySelectorAll('.certificate-select:checked');
                 if (!selected.length) {
                     event.preventDefault();
-                    alert('Select at least one certificate.');
+                    window.showToast('Select at least one certificate.', 'warning');
                     return;
                 }
             }

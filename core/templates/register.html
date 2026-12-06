@@ -77,20 +77,13 @@
     </style>
 </head>
 <body>
+{% include 'partials/toast.html' %}
     <main class="auth-shell">
         <section class="auth-card">
             <h1>Create your account</h1>
             <p class="auth-subtitle">Start managing your email campaigns and certificates.</p>
 
-            {% if errors %}
-                <div class="auth-error" role="alert">
-                    <ul>
-                        {% for err in errors %}
-                            <li>{{ err }}</li>
-                        {% endfor %}
-                    </ul>
-                </div>
-            {% endif %}
+
 
             <a class="button button-primary" href="{% url 'google_login' %}">Continue with Google</a>
             <form method="post" action="{% url 'register' %}">

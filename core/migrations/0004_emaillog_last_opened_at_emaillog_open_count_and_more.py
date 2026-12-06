@@ -32,11 +32,12 @@ def add_tracking_fields(apps, schema_editor):
     table_name = schema_editor.connection.ops.quote_name(email_log_model._meta.db_table)
     column_name = schema_editor.connection.ops.quote_name('tracking_token')
     with schema_editor.connection.cursor() as cursor:
-        cursor.execute(f'SELECT id FROM {table_name} WHERE {column_name} IS NULL')
+        # Identifiers come only from model metadata and quote_name; no user input.
+        cursor.execute(f'SELECT id FROM {table_name} WHERE {column_name} IS NULL')  # nosec B608
         row_ids = [row[0] for row in cursor.fetchall()]
         for row_id in row_ids:
             cursor.execute(
-                f'UPDATE {table_name} SET {column_name} = %s WHERE id = %s',
+                f'UPDATE {table_name} SET {column_name} = %s WHERE id = %s',  # nosec B608
                 [uuid.uuid4(), row_id],
             )
 

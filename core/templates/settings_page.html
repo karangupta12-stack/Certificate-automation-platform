@@ -94,14 +94,12 @@
     <div class="panel-body">
         <form method="post" action="{% url 'change_password' %}">
             {% csrf_token %}
-            {% if password_form.non_field_errors %}
-                <div class="settings-help" role="alert">{{ password_form.non_field_errors }}</div>
-            {% endif %}
+
             {% for field in password_form %}
                 <div class="settings-field">
                     <label for="{{ field.id_for_label }}">{{ field.label }}</label>
                     {{ field }}
-                    {% if field.errors %}<div class="settings-help" role="alert">{{ field.errors }}</div>{% endif %}
+
                     {% if field.help_text %}<div class="settings-help">{{ field.help_text|safe }}</div>{% endif %}
                 </div>
             {% endfor %}

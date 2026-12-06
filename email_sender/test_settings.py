@@ -1,11 +1,12 @@
 """Isolated verification: no .env access, network mail, or application database."""
 
 import os
+import secrets
 
 from cryptography.fernet import Fernet
 
 os.environ['PYTHON_DOTENV_DISABLED'] = '1'
-os.environ['SECRET_KEY'] = 'isolated-test-key-not-for-deployment'
+os.environ['SECRET_KEY'] = secrets.token_urlsafe(64)
 os.environ['ENCRYPTION_KEY'] = Fernet.generate_key().decode('ascii')
 
 from .settings import *  # noqa: E402,F403

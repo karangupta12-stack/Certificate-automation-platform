@@ -328,6 +328,7 @@
                 body.innerHTML = html;
             })
             .catch(function (error) {
+                window.showToast(error.message || 'Request failed.', 'error');
                 body.innerHTML = '';
                 var message = document.createElement('p');
                 message.className = 'u-mb-0';
