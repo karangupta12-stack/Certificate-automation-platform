@@ -1,0 +1,11 @@
+<section class="panel panel-body">
+    <h2>Connect with Google (No App Password Needed)</h2>
+    {% if request.user.mail_settings.auth_method == 'oauth' %}
+    <p><span class="profile-badge is-connected">Google connected</span> {{ request.user.mail_settings.email_user }}</p>
+    <form method="post" action="{% url 'google_disconnect' %}">{% csrf_token %}<button class="button" type="submit">Disconnect Google</button></form>
+    {% else %}
+    <p><span class="profile-badge">Google not connected</span></p>
+    <a class="button button-primary" href="{% url 'google_connect' %}">Connect with Google for Seamless Work</a>
+    {% endif %}
+    <p>Or configure SMTP App Password below. Saving that form selects SMTP sending.</p>
+</section>

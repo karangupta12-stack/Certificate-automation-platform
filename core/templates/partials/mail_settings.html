@@ -1,0 +1,74 @@
+<div class="settings-layout">
+    <section class="panel">
+        <header class="panel-h">Email configuration</header>
+        <div class="panel-body">
+            <form method="POST" action="{% url 'save_settings' %}">
+                {% csrf_token %}
+
+                <div class="settings-field">
+                    <label for="emailHost">SMTP host</label>
+                    <input type="text" id="emailHost" name="email_host" class="" value="{% if settings %}{{ current_host }}{% else %}smtp.gmail.com{% endif %}" placeholder="smtp.gmail.com" autocomplete="url">
+                    <p class="settings-help">Gmail: smtp.gmail.com Â· Outlook: smtp.office365.com</p>
+                </div>
+
+                <div class="settings-field-grid">
+                    <div class="settings-field">
+                        <label for="emailPort">Port</label>
+                        <input type="number" id="emailPort" name="email_port" class="" value="{% if settings %}{{ current_port }}{% else %}587{% endif %}" placeholder="587" inputmode="numeric">
+                    </div>
+                    <div class="settings-field settings-tls-field">
+                        <span id="useTlsLabel">Use TLS</span>
+                        <label class="switch" aria-label="Use TLS">
+                            <input type="checkbox" name="use_tls" value="True" aria-labelledby="useTlsLabel" {% if not settings or settings.use_tls %}checked{% endif %}>
+                            <span class="switch-track" aria-hidden="true"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="settings-field">
+                    <label for="emailUser">Sender email address</label>
+                    <input type="email" id="emailUser" name="email_user" class="" value="{% if settings %}{{ current_user }}{% endif %}" placeholder="yourname@gmail.com" autocomplete="email">
+                    <p class="settings-help">This address appears as the sender to recipients.</p>
+                </div>
+
+                <div class="settings-field">
+                    <label for="pwdField">App password</label>
+                    <div class="settings-password-row">
+                        <input type="password" name="email_password" id="pwdField" class="" placeholder="Gmail app password" autocomplete="new-password">
+                        <button type="button" class="button button-quiet" id="pwdEye" aria-label="Show app password" aria-pressed="false" onclick="togglePwd()">Show</button>
+                    </div>
+                    <p class="settings-help">For Gmail, use an app password, not your normal one.</p>
+                </div>
+
+                <div class="settings-actions">
+                    <button type="submit" class="button button-primary">Save settings</button>
+                    <button type="button" class="button button-quiet" id="testConnectionButton" onclick="testConnection()">Send test connection</button>
+                </div>
+            </form>
+
+            <div id="testResult" class="settings-test-result" role="status" aria-live="polite" hidden></div>
+        </div>
+    </section>
+
+    <aside class="panel settings-summary" aria-labelledby="activeConfigurationTitle">
+        <header class="panel-h" id="activeConfigurationTitle">Active configuration</header>
+        <dl class="settings-summary-list">
+            <div class="settings-summary-row">
+                <dt>SMTP host</dt>
+                <dd id="activeSmtpHost">{% if settings %}{{ current_host }}{% else %}Not configured{% endif %}</dd>
+            </div>
+            <div class="settings-summary-row">
+                <dt>Port</dt>
+                <dd>{% if settings %}{{ current_port }}{% else %}Not configured{% endif %}</dd>
+            </div>
+            <div class="settings-summary-row">
+                <dt>Sender</dt>
+                <dd>{% if settings %}{{ current_user }}{% else %}Not configured{% endif %}</dd>
+            </div>
+            <div class="settings-summary-row">
+                <dt>TLS</dt>
+                <dd>{% if not settings or settings.use_tls %}<span class="pill p-ok">Enabled</span>{% else %}<span class="pill p-warn">Disabled</span>{% endif %}</dd>
+            </div>
+        </dl>
+    </aside>
+</div>

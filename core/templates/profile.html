@@ -1,33 +1,24 @@
-﻿{% extends 'base.html' %}
+{% extends 'base.html' %}
 {% load display_names %}
 {% block page_title %}Profile{% endblock %}
 {% block content %}
-<div class="profile-layout">
-    <section class="panel profile-card">
-        <header class="panel-h"><h1>Your profile</h1></header>
+<div class="profile-hub">
+    <section class="panel profile-personal">
+        <header class="panel-h">Personal Info</header>
         <div class="panel-body">
-            <p class="profile-identity"><strong>{{ request.user|friendly_name }}</strong><br><span>{{ request.user.email|default:'No email address on file' }}</span></p>
-            <p><span class="profile-badge {% if google_connected %}is-connected{% endif %}">{% if google_connected %}Google connected{% else %}Google not connected{% endif %}</span></p>
-            {% if not google_connected %}<a href="{% url 'google_connect' %}" class="button button-quiet">Connect Google</a>{% endif %}
-        </div>
-    </section>
-    <section class="panel profile-card">
-        <header class="panel-h"><h2>Display name</h2></header>
-        <div class="panel-body">
+            <div class="profile-personal-head"><span class="profile-avatar" aria-hidden="true">{{ request.user|friendly_name|slice:':1'|upper }}</span><div><strong>{{ request.user|friendly_name }}</strong><p class="settings-help">{{ request.user.email|default:'No email address on file' }}</p></div></div>
             <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="name">
-                {% for field in name_form %}<div class="profile-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}
-                <button class="button button-primary" type="submit">Save name</button>
+                <div class="profile-name-fields">{% for field in name_form %}<div class="profile-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}</div>
+                <button class="button button-primary" type="submit">Save personal info</button>
             </form>
         </div>
     </section>
-    <section class="panel profile-card">
-        <header class="panel-h"><h2>{% if setting_password %}Set a password{% else %}Change password{% endif %}</h2></header>
-        <div class="panel-body">
-            <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="password">
-                {% for field in password_form %}<div class="profile-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="profile-help">{{ field.help_text|safe }}</div>{% endif %}</div>{% endfor %}
-                <button class="button button-primary" type="submit">{% if setting_password %}Set password{% else %}Change password{% endif %}</button>
-            </form>
-        </div>
+    {% include 'partials/password_security.html' with password_action='profile' %}
+    <section class="profile-email" id="email-settings">
+        <h2>Email Connection &amp; SMTP Settings</h2>
+        {% include 'partials/google_settings.html' %}
+        {% include 'partials/mail_settings.html' %}
     </section>
 </div>
+{% include 'partials/mail_settings_assets.html' %}
 {% endblock %}

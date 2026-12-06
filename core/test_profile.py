@@ -63,6 +63,27 @@ class ProfileTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.get(reverse('profile')).status_code, 302)
 
+    def test_dashboard_only_onboarding_and_smtp_connection_hides_it(self):
+        self.assertContains(self.client.get(reverse('dashboard')), 'aria-label="Connect Google"')
+        self.assertNotContains(self.client.get(reverse('compose_email')), 'aria-label="Connect Google"')
+        mail = MailSettings.objects.create(user=self.user, auth_method='smtp', email_user='sender@example.com')
+        mail.set_password('app-password')
+        mail.save()
+        self.assertNotContains(self.client.get(reverse('dashboard')), 'aria-label="Connect Google"')
+
+    def test_profile_and_settings_show_password_modal_and_email_controls(self):
+        profile = self.client.get(reverse('profile'))
+        self.assertContains(profile, 'Personal Info')
+        self.assertContains(profile, 'Password &amp; Security')
+        self.assertContains(profile, 'Email Connection &amp; SMTP Settings')
+        self.assertContains(profile, 'Google not connected')
+        self.assertContains(profile, 'SMTP host')
+        self.assertContains(profile, 'data-bs-target="#passwordModal"')
+        self.assertContains(profile, 'Set password')
+        settings = self.client.get(reverse('settings_page'))
+        self.assertContains(settings, 'data-bs-target="#passwordModal"')
+        self.assertContains(settings, 'SMTP host')
+
     def test_name_update_and_invalid_action_toasts(self):
         response = self.client.post(reverse('profile'), {'action': 'name', 'first_name': 'Jane', 'last_name': 'Doe'}, follow=True)
         self.assertContains(response, 'Profile name updated.')
@@ -76,6 +97,7 @@ class ProfileTests(TestCase):
     def test_google_user_can_set_password_with_validation(self):
         invalid = self.client.post(reverse('profile'), {'action': 'password', 'new_password1': '123', 'new_password2': '123'})
         self.assertContains(invalid, 'data-toast-type="error"')
+        self.assertContains(invalid, "new window.MailForgeModal(modal)).show()")
         self.user.refresh_from_db()
         self.assertFalse(self.user.has_usable_password())
         good = self.client.post(reverse('profile'), {'action': 'password', 'new_password1': 'LongUniquePassphrase!493',

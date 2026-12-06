@@ -704,7 +704,11 @@ def dashboard(request):
     total_not_opened = max(total_sent - total_opened, 0)
     open_rate = round((total_opened / total_sent * 100) if total_sent else 0, 1)
 
+    mail = MailSettings.objects.filter(user=request.user).first()
+    show_google_onboarding = not (mail and ((mail.auth_method == 'oauth' and mail.google_refresh_token) or (mail.auth_method == 'smtp' and mail.email_user and mail.encrypted_password)))
+
     return render(request, 'dashboard.html', {
+        'show_google_onboarding': show_google_onboarding,
         'total_contacts': total_contacts, 
         'campaigns': campaigns,
         'total_sent': total_sent,

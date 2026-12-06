@@ -214,8 +214,8 @@ class GoogleOAuthTests(TestCase):
         for name in ('login', 'register'):
             self.assertContains(self.client.get(reverse(name)), 'Continue with Google')
         self.client.force_login(self.user)
-        for name in ('dashboard', 'compose_email'):
-            self.assertContains(self.client.get(reverse(name)), 'Connect with Google for Seamless Work')
+        self.assertContains(self.client.get(reverse('dashboard')), 'Connect with Google for Seamless Work')
+        self.assertNotContains(self.client.get(reverse('compose_email')), 'Connect with Google for Seamless Work')
         self.client.post(reverse('google_dismiss'))
         self.assertNotContains(self.client.get(reverse('dashboard')), 'Connect with Google for Seamless Work')
         self.assertContains(self.client.get(reverse('settings_page')), 'Connect with Google (No App Password Needed)')

@@ -1,0 +1,217 @@
+<style>
+    .settings-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        gap: 20px;
+    }
+
+    .settings-field {
+        min-width: 0;
+        margin-bottom: 18px;
+    }
+
+    .settings-field > label,
+    .settings-tls-field > span {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--text-2);
+        font-size: 12.5px;
+        font-weight: 500;
+    }
+
+    .settings-help {
+        margin: 6px 0 0;
+        color: var(--text-3);
+        font-size: 12px;
+    }
+
+    .settings-field-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+
+    .settings-tls-field {
+        display: flex;
+        min-height: 44px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+        background: var(--surface);
+    }
+
+    .settings-tls-field > span {
+        margin: 0;
+    }
+
+    .settings-password-row {
+        display: flex;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .settings-password-row input {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .settings-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 22px;
+    }
+
+    .settings-summary-list {
+        margin: 0;
+    }
+
+    .settings-summary-row {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border-soft);
+    }
+
+    .settings-summary-row:last-child {
+        border-bottom: 0;
+    }
+
+    .settings-summary-row dt {
+        color: var(--text-2);
+        font-size: 12.5px;
+        font-weight: 400;
+    }
+
+    .settings-summary-row dd {
+        min-width: 0;
+        margin: 0;
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 500;
+        overflow-wrap: anywhere;
+        text-align: right;
+    }
+
+    .settings-test-result {
+        margin-top: 16px;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 13px;
+    }
+
+    .settings-test-result[hidden] {
+        display: none;
+    }
+
+    .settings-test-result[data-state="success"] {
+        border-color: var(--ok);
+        background: var(--ok-wash);
+        color: var(--ok-text);
+    }
+
+    .settings-test-result[data-state="error"] {
+        border-color: var(--err);
+        background: var(--err-wash);
+        color: var(--err-text);
+    }
+
+    .settings-test-result p {
+        margin: 5px 0 0;
+        color: inherit;
+        font-size: 12px;
+    }
+
+    @media (min-width: 640px) {
+        .settings-field-grid {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            align-items: start;
+        }
+
+        .settings-tls-field {
+            margin-top: 26px;
+        }
+    }
+
+    @media (min-width: 1024px) {
+        .settings-layout {
+            grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);
+        }
+    }
+</style>
+
+<script>
+    window.togglePwd = function () {
+        var field = document.getElementById('pwdField');
+        var button = document.getElementById('pwdEye');
+        if (!field || !button) return;
+
+        var show = field.type === 'password';
+        field.type = show ? 'text' : 'password';
+        button.textContent = show ? 'Hide' : 'Show';
+        button.setAttribute('aria-label', show ? 'Hide app password' : 'Show app password');
+        button.setAttribute('aria-pressed', show ? 'true' : 'false');
+    };
+
+    window.testConnection = async function () {
+        var result = document.getElementById('testResult');
+        var button = document.getElementById('testConnectionButton');
+        var host = document.getElementById('activeSmtpHost');
+        if (!result || !button) return;
+
+        function showResult(state, message, hint) {
+            result.textContent = '';
+            result.dataset.state = state;
+            result.hidden = false;
+            result.setAttribute('role', state === 'error' ? 'alert' : 'status');
+            var messageNode = document.createElement('div');
+            messageNode.textContent = message;
+            result.appendChild(messageNode);
+            if (hint) {
+                var hintNode = document.createElement('p');
+                hintNode.textContent = hint;
+                result.appendChild(hintNode);
+            }
+        }
+
+        button.disabled = true;
+        result.dataset.state = 'pending';
+        result.hidden = false;
+        result.setAttribute('role', 'status');
+        result.textContent = 'Testing SMTP connectionâ€¦';
+        try {
+            var response = await fetch('{% url "test_email_connection" %}', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+            });
+            var data = await response.json();
+            if (data.success) {
+                var configuredHost = host ? host.textContent.trim() : '';
+                showResult('success', 'Connected to ' + configuredHost + '. Your settings work.');
+            } else {
+                showResult(
+                    'error',
+                    'Connection failed: ' + (data.error || response.statusText),
+                    'Check the SMTP host, port, TLS setting, sender email, and app password. Save any changes before testing again.'
+                );
+            }
+        } catch (error) {
+            showResult(
+                'error',
+                'Connection test request failed: ' + error.message,
+                'Check your network connection and try again.'
+            );
+        } finally {
+            button.disabled = false;
+        }
+    };
+</script>

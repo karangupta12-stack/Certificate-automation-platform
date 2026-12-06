@@ -46,4 +46,8 @@ def profile(request):
         'password_form': password_form,
         'google_connected': bool(mail and mail.auth_method == 'oauth' and mail.google_refresh_token),
         'setting_password': not user.has_usable_password(),
+        'settings': mail,
+        'current_host': mail.email_host if mail else 'smtp.gmail.com',
+        'current_port': mail.email_port if mail else 587,
+        'current_user': mail.email_user if mail else '',
     })
