@@ -168,7 +168,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = os.getenv('SECRET_KEY')
+SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-@z!%@8o1t9-1aav)4p)!49fb5^h&)burc0ba7##65a-jqt#1&0')
 DEBUG = os.getenv('DEBUG') == 'True'
 ALLOWED_HOSTS = ['karangupta.pythonanywhere.com', '127.0.0.1', '172.16.184.89', 'localhost']
 
