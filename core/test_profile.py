@@ -80,6 +80,11 @@ class ProfileTests(TestCase):
         self.assertContains(profile, 'SMTP host')
         self.assertContains(profile, 'data-bs-target="#passwordModal"')
         self.assertContains(profile, 'Set password')
+        markup = profile.content.decode()
+        self.assertLess(markup.index('class="profile-hub"'), markup.index('Personal Info'))
+        self.assertLess(markup.index('Password &amp; Security'), markup.index('Email Connection &amp; SMTP Settings'))
+        self.assertLess(markup.index('</main>'), markup.index('id="passwordModal"'))
+        self.assertEqual(markup.count('aria-label="Close password dialog"'), 1)
         self.assertRedirects(self.client.get(reverse('settings_page')), reverse('profile'))
 
     def test_name_update_and_invalid_action_toasts(self):
