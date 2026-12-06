@@ -2107,3 +2107,7 @@ body {
 @media(max-width:1100px){.google-onboarding{align-items:flex-start;flex-wrap:wrap}.google-onboarding-actions{width:100%;flex-wrap:wrap}}
 @media(max-width:700px){.profile-hub{grid-template-columns:minmax(0,1fr)}.profile-email{grid-column:auto}.google-onboarding p{white-space:normal}.google-onboarding-actions{gap:6px}.profile-security-row{flex-wrap:wrap}}
 @media(max-width:460px){.profile-name-fields{grid-template-columns:minmax(0,1fr)}.google-onboarding-actions .button{font-size:11px}.dash-actions{gap:8px}}
+
+/* Profile: paired identity and security cards, full-width mail settings. */
+.profile-hub{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px}.profile-hub>.profile-email{grid-column:1/-1;width:100%;min-width:0}.profile-hub>.profile-personal,.profile-hub>.profile-security{height:100%;box-sizing:border-box}
+@media(max-width:900px){.profile-hub{grid-template-columns:minmax(0,1fr)}.profile-hub>.profile-email{grid-column:1}}

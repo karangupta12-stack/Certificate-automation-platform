@@ -22,7 +22,7 @@
 (function () {
     'use strict';
     if (window.showToast) return;
-    var icons = {success: '✓', error: '!', warning: '⚠', info: 'i'};
+    var icons = {success: '\u2713', error: '!', warning: '\u26a0', info: 'i'};
     var observer;
     window.showToast = function (message, type = 'info', duration = 4500) {
         var text = String(message == null ? '' : message).trim();
@@ -37,12 +37,12 @@
         toast.setAttribute('aria-atomic', 'true');
         var icon = document.createElement('span'); icon.className = 'mf-toast-icon'; icon.textContent = icons[type]; icon.setAttribute('aria-hidden', 'true');
         var body = document.createElement('span'); body.className = 'mf-toast-message'; body.textContent = text;
-        var close = document.createElement('button'); close.className = 'mf-toast-close'; close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Dismiss notification');
+        var close = document.createElement('button'); close.className = 'mf-toast-close'; close.type = 'button'; close.textContent = '\u00d7'; close.setAttribute('aria-label', 'Dismiss notification');
         var bar = document.createElement('span'); bar.className = 'mf-toast-progress'; bar.setAttribute('aria-hidden', 'true');
         toast.append(icon, body, close, bar);
         document.getElementById('mf-toast-stack').appendChild(toast);
         var remaining = duration, started, timer, closed = false, hovered = false, focused = false;
-        function dismiss() { if (closed) return; closed = true; clearTimeout(timer); toast.classList.add('is-leaving'); setTimeout(function () { toast.remove(); }, 200); }
+        function dismiss(immediate) { if (closed) return; closed = true; clearTimeout(timer); if (immediate === true) { toast.remove(); return; } toast.classList.add('is-leaving'); setTimeout(function () { toast.remove(); }, 200); }
         function pause() { if (closed || !timer) return; remaining = Math.max(0, remaining - (performance.now() - started)); clearTimeout(timer); timer = null; bar.style.transition = 'none'; bar.style.transform = 'scaleX(' + remaining / duration + ')'; }
         function resume() { if (closed || hovered || focused || timer) return; started = performance.now(); bar.style.transition = 'none'; bar.style.transform = 'scaleX(' + remaining / duration + ')'; void bar.offsetWidth; bar.style.transition = 'transform ' + remaining + 'ms linear'; bar.style.transform = 'scaleX(0)'; timer = setTimeout(dismiss, remaining); }
         toast.addEventListener('mouseenter', function () { hovered = true; pause(); });
@@ -67,7 +67,7 @@
         function captureFeedback() {
             document.querySelectorAll('.flash-banner, .auth-error, .compose-error, #certificatePreviewError, #testResult, .settings-help[role="alert"]').forEach(function (node) {
                 var text = node.textContent.trim();
-                if (node.hidden || node.classList.contains('is-hidden') || !text) { previous.delete(node); return; }
+                if (node.hidden || node.dataset.toastHandled === 'true' || node.classList.contains('is-hidden') || !text) { previous.delete(node); return; }
                 if (previous.get(node) === text) return;
                 previous.set(node, text);
                 var type = node.dataset.state || (node.classList.contains('success') ? 'success' : 'error');

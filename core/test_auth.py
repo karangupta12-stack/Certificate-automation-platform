@@ -390,7 +390,7 @@ class PasswordResetTests(TestCase):
                 'new_password2': 'AnotherStrongPassword!789',
             },
         )
-        self.assertRedirects(changed, reverse('settings_page'))
+        self.assertRedirects(changed, reverse('profile'))
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('AnotherStrongPassword!789'))
 

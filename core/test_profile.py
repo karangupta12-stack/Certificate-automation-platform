@@ -80,9 +80,7 @@ class ProfileTests(TestCase):
         self.assertContains(profile, 'SMTP host')
         self.assertContains(profile, 'data-bs-target="#passwordModal"')
         self.assertContains(profile, 'Set password')
-        settings = self.client.get(reverse('settings_page'))
-        self.assertContains(settings, 'data-bs-target="#passwordModal"')
-        self.assertContains(settings, 'SMTP host')
+        self.assertRedirects(self.client.get(reverse('settings_page')), reverse('profile'))
 
     def test_name_update_and_invalid_action_toasts(self):
         response = self.client.post(reverse('profile'), {'action': 'name', 'first_name': 'Jane', 'last_name': 'Doe'}, follow=True)

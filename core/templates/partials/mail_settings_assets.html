@@ -163,53 +163,32 @@
     };
 
     window.testConnection = async function () {
-        var result = document.getElementById('testResult');
         var button = document.getElementById('testConnectionButton');
         var host = document.getElementById('activeSmtpHost');
-        if (!result || !button) return;
-
-        function showResult(state, message, hint) {
-            result.textContent = '';
-            result.dataset.state = state;
-            result.hidden = false;
-            result.setAttribute('role', state === 'error' ? 'alert' : 'status');
-            var messageNode = document.createElement('div');
-            messageNode.textContent = message;
-            result.appendChild(messageNode);
-            if (hint) {
-                var hintNode = document.createElement('p');
-                hintNode.textContent = hint;
-                result.appendChild(hintNode);
-            }
-        }
-
+        var result = document.getElementById('testResult');
+        if (!button) return;
+        if (result) { result.hidden = true; result.dataset.toastHandled = 'true'; }
         button.disabled = true;
-        result.dataset.state = 'pending';
-        result.hidden = false;
-        result.setAttribute('role', 'status');
-        result.textContent = 'Testing SMTP connectionâ€¦';
+        if (window.mailConnectionPendingToast) window.mailConnectionPendingToast(true);
+        window.mailConnectionPendingToast = window.showToast('Testing SMTP connection...', 'info');
         try {
             var response = await fetch('{% url "test_email_connection" %}', {
-                method: 'POST',
-                headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+                method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' }
             });
             var data = await response.json();
+            if (window.mailConnectionPendingToast) window.mailConnectionPendingToast(true);
+            window.mailConnectionPendingToast = null;
             if (data.success) {
                 var configuredHost = host ? host.textContent.trim() : '';
-                showResult('success', 'Connected to ' + configuredHost + '. Your settings work.');
+                window.showToast('Connected to ' + configuredHost + '. Your settings work.', 'success');
             } else {
-                showResult(
-                    'error',
-                    'Connection failed: ' + (data.error || response.statusText),
-                    'Check the SMTP host, port, TLS setting, sender email, and app password. Save any changes before testing again.'
-                );
+                window.showToast('Connection failed: ' + (data.error || response.statusText) +
+                    ' Check the SMTP host, port, TLS setting, sender email, and app password. Save changes before testing again.', 'error');
             }
         } catch (error) {
-            showResult(
-                'error',
-                'Connection test request failed: ' + error.message,
-                'Check your network connection and try again.'
-            );
+            if (window.mailConnectionPendingToast) window.mailConnectionPendingToast(true);
+            window.mailConnectionPendingToast = null;
+            window.showToast('Connection test request failed: ' + error.message + '. Check your network connection and try again.', 'error');
         } finally {
             button.disabled = false;
         }

@@ -80,10 +80,6 @@
                     <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-2a8 8 0 0 1 16 0v2"></path></svg>
                     Profile
                 </a>
-                <a href="{% url 'settings_page' %}" class="nav-link {% if request.resolver_match.url_name == 'settings_page' %}active{% endif %}">
-                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"></path><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"></path></svg>
-                    Email settings
-                </a>
             </nav>
 
             <div class="sidebar-footer">
@@ -121,7 +117,7 @@
                     {% elif request.resolver_match.url_name == 'analytics' %}Analytics
                     {% elif request.resolver_match.url_name == 'scheduled_campaigns' %}Scheduled
                     {% elif request.resolver_match.url_name == 'certificate_management' %}Templates &amp; library
-                    {% elif request.resolver_match.url_name == 'settings_page' %}Email settings
+                    {% elif request.resolver_match.url_name == 'profile' %}Profile
                     {% else %}Workspace
                     {% endif %}{% endblock %}
                 </div>

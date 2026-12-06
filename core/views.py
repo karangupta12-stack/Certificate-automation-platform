@@ -1082,20 +1082,7 @@ def test_email_connection(request):
     
 @login_required
 def settings_page(request):
-    mail_settings = (
-        MailSettings.objects.filter(user=request.user).first()
-        if request.user.is_authenticated
-        else None
-    )
-
-    context = {
-        'settings': mail_settings,
-        'current_host': mail_settings.email_host if mail_settings else 'Not Set',
-        'current_port': mail_settings.email_port if mail_settings else 'Not Set',
-        'current_user': mail_settings.email_user if mail_settings else 'Not Set',
-        'password_form': PasswordChangeForm(request.user),
-    }
-    return render(request, 'settings_page.html', context)
+    return redirect('profile')
 
 
 @login_required
@@ -1106,20 +1093,12 @@ def change_password(request):
         user = form.save()
         update_session_auth_hash(request, user)
         messages.success(request, 'Your password has been changed.')
-        return redirect('settings_page')
+        return redirect('profile')
 
-    mail_settings = MailSettings.objects.filter(user=request.user).first()
-    return render(
-        request,
-        'settings_page.html',
-        {
-            'settings': mail_settings,
-            'current_host': mail_settings.email_host if mail_settings else 'Not Set',
-            'current_port': mail_settings.email_port if mail_settings else 'Not Set',
-            'current_user': mail_settings.email_user if mail_settings else 'Not Set',
-            'password_form': form,
-        },
-    )
+    from .profile import profile
+    request.POST = request.POST.copy()
+    request.POST['action'] = 'password'
+    return profile(request)
 
 @login_required
 def save_settings(request):
@@ -1141,7 +1120,7 @@ def save_settings(request):
         settings_obj.save()
         messages.success(request, "Email Configuration Saved Successfully!")
         
-    return redirect('settings_page')
+    return redirect('profile')
 
 @login_required
 def test_email_connection(request):

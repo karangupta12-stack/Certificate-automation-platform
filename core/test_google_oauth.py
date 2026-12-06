@@ -218,7 +218,8 @@ class GoogleOAuthTests(TestCase):
         self.assertNotContains(self.client.get(reverse('compose_email')), 'Connect with Google for Seamless Work')
         self.client.post(reverse('google_dismiss'))
         self.assertNotContains(self.client.get(reverse('dashboard')), 'Connect with Google for Seamless Work')
-        self.assertContains(self.client.get(reverse('settings_page')), 'Connect with Google (No App Password Needed)')
+        self.assertRedirects(self.client.get(reverse('settings_page')), reverse('profile'))
+        self.assertContains(self.client.get(reverse('profile')), 'Email Connection &amp; SMTP Settings')
 
 
 @override_settings(EMAIL_TRACKING_BASE_URL='https://mail.example.com')

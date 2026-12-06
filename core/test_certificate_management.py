@@ -124,13 +124,15 @@ class CertificateTemplateManagementTests(TestCase):
             'sent_mails',
             'analytics',
             'scheduled_campaigns',
-            'settings_page',
+            'profile',
             'certificate_management',
         )
         for route in routes:
             with self.subTest(route=route):
                 response = self.client.get(reverse(route))
                 self.assertEqual(response.status_code, 200)
+
+        self.assertRedirects(self.client.get(reverse('settings_page')), reverse('profile'))
 
         response = self.client.get(
             reverse('certificate_management'),
