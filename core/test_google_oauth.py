@@ -33,11 +33,11 @@ class GoogleOAuthTests(TestCase):
         self.assertEqual(response.status_code, 302)
         return self.client.session['google_oauth'], parse_qs(urlparse(response.url).query)
 
-    def callback(self, attempt, **claims):
+    def callback(self, attempt, *, refresh_token='private-refresh-token', granted_scopes=None, **claims):
         flow = Mock()
         flow.credentials.id_token = 'id-token'
-        flow.credentials.refresh_token = 'private-refresh-token'
-        flow.credentials.granted_scopes = [GMAIL_SCOPE]
+        flow.credentials.refresh_token = refresh_token
+        flow.credentials.granted_scopes = [GMAIL_SCOPE] if granted_scopes is None else granted_scopes
         payload = {'sub': 'google-subject', 'email': 'local@example.com', 'email_verified': True, 'nonce': attempt['nonce'], **claims}
         with patch('core.google_oauth.make_flow', return_value=flow), patch('core.google_oauth.verify_oauth2_token', return_value=payload):
             return self.client.get(reverse('google_callback'), {'state': attempt['state'], 'code': 'authorization-code'})
@@ -48,7 +48,12 @@ class GoogleOAuthTests(TestCase):
         self.assertEqual(query['code_challenge'], [challenge])
         self.assertEqual(query['code_challenge_method'], ['S256'])
         self.assertEqual(query['nonce'], [attempt['nonce']])
-        self.assertNotIn(GMAIL_SCOPE, query['scope'][0])
+        self.assertEqual(set(query['scope'][0].split()), {
+            'openid', 'https://www.googleapis.com/auth/userinfo.email',
+            'https://www.googleapis.com/auth/userinfo.profile', GMAIL_SCOPE,
+        })
+        self.assertEqual(query['access_type'], ['offline'])
+        self.assertEqual(query['prompt'], ['consent'])
         self.client.force_login(self.user)
         _, query = self.start('connect')
         self.assertIn(GMAIL_SCOPE, query['scope'][0])
@@ -88,6 +93,41 @@ class GoogleOAuthTests(TestCase):
         self.assertEqual(int(self.client.session['_auth_user_id']), self.user.pk)
         self.assertEqual(self.callback(attempt).status_code, 400)
 
+    def test_login_automatically_connects_gmail_and_clears_onboarding(self):
+        session = self.client.session
+        session['google_onboarding_dismissed'] = True
+        session.save()
+        attempt, _ = self.start()
+        response = self.callback(attempt, email=' LOCAL@example.com ')
+        self.assertRedirects(response, reverse('dashboard'))
+        mail = MailSettings.objects.get(user=self.user)
+        self.assertEqual(mail.auth_method, 'oauth')
+        self.assertEqual(mail.email_user, 'local@example.com')
+        self.assertEqual(mail.get_google_refresh_token(), 'private-refresh-token')
+        self.assertNotIn('private-refresh-token', mail.google_refresh_token)
+        self.assertNotIn('google_onboarding_dismissed', self.client.session)
+
+    def test_login_without_refresh_token_preserves_existing_connection(self):
+        mail = MailSettings.objects.create(user=self.user, auth_method='oauth', email_user='local@example.com')
+        mail.set_google_refresh_token('older-token')
+        mail.save()
+        original = mail.google_refresh_token
+        attempt, _ = self.start()
+        self.assertEqual(self.callback(attempt, refresh_token=None).status_code, 302)
+        mail.refresh_from_db()
+        self.assertEqual(mail.google_refresh_token, original)
+        self.assertEqual(mail.auth_method, 'oauth')
+        self.assertEqual(int(self.client.session['_auth_user_id']), self.user.pk)
+
+    def test_login_without_refresh_token_or_gmail_grant_still_succeeds(self):
+        for options in ({'refresh_token': None}, {'granted_scopes': []}, {'email': ''}):
+            with self.subTest(options=options):
+                self.client.logout()
+                attempt, _ = self.start()
+                self.assertEqual(self.callback(attempt, **options).status_code, 302)
+                self.assertIn('_auth_user_id', self.client.session)
+                self.assertFalse(MailSettings.objects.exists())
+
     def test_unverified_email_creates_separate_unusable_password_user(self):
         attempt, _ = self.start()
         self.callback(attempt, email_verified=False)
@@ -95,6 +135,7 @@ class GoogleOAuthTests(TestCase):
         self.assertNotEqual(new_user.pk, self.user.pk)
         self.assertFalse(new_user.has_usable_password())
         self.assertEqual(new_user.email, '')
+        self.assertFalse(MailSettings.objects.exists())
 
     def test_new_verified_google_user_has_unusable_password(self):
         user = resolve_identity({'sub': 'new', 'email': 'new@example.com', 'email_verified': True})
@@ -148,6 +189,7 @@ class GoogleOAuthTests(TestCase):
         result = self.callback(attempt)
         self.assertIn('access', result.json())
         self.assertIn('refresh', result.json())
+        self.assertEqual(MailSettings.objects.get(user=self.user).auth_method, 'oauth')
         self.client.logout()
         self.assertIn(self.client.get('/api/v1/auth/google/connect/').status_code, (401, 403))
 

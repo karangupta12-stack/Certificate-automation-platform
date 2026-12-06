@@ -51,7 +51,8 @@ def begin(request, purpose, *, api=False):
         'state': state, 'verifier': verifier, 'nonce': secrets.token_urlsafe(32),
         'created': time.time(), 'purpose': purpose, 'api': api,
         'user_id': request.user.pk if request.user.is_authenticated else None,
-        'scopes': ['openid', EMAIL_SCOPE, GMAIL_SCOPE if purpose == 'connect' else PROFILE_SCOPE],
+        'scopes': (['openid', EMAIL_SCOPE, PROFILE_SCOPE, GMAIL_SCOPE]
+                   if purpose == 'login' else ['openid', EMAIL_SCOPE, GMAIL_SCOPE]),
     }
     old = request.session.pop('google_oauth', None)
     if old:
@@ -150,6 +151,18 @@ def google_callback(request):
             return redirect('settings_page')
         user = resolve_identity(claims)
         login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+        granted = credentials.granted_scopes
+        if granted is None:
+            granted = credentials.scopes or []
+        if (claims.get('email_verified') is True and claims.get('email')
+                and GMAIL_SCOPE in granted and credentials.refresh_token):
+            with transaction.atomic():
+                mail, _ = MailSettings.objects.get_or_create(user=user)
+                mail.set_google_refresh_token(credentials.refresh_token)
+                mail.auth_method = 'oauth'
+                mail.email_user = claims['email'].strip().lower()
+                mail.save()
+            request.session.pop('google_onboarding_dismissed', None)
         if attempt['api']:
             refresh = RefreshToken.for_user(user)
             return JsonResponse({'refresh': str(refresh), 'access': str(refresh.access_token)})
