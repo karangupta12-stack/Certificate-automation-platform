@@ -2,6 +2,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 from . import google_oauth
+from .profile import profile
 from . import views
 from . import certificate_views
 from .password_reset import (
@@ -11,6 +12,7 @@ from .password_reset import (
 )
 
 urlpatterns = [
+    path('profile/', profile, name='profile'),
     path('auth/google/login/', google_oauth.google_login, name='google_login'),
     path('auth/google/connect/', google_oauth.google_connect, name='google_connect'),
     path('auth/google/callback/', google_oauth.google_callback, name='google_callback'),

@@ -26,6 +26,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import GoogleIdentity, GoogleOAuthAttempt, MailSettings
+from .display_names import email_prefix_name
 
 GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send'
 EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email'
@@ -89,11 +90,14 @@ def resolve_identity(claims):
     if not isinstance(subject, str) or not subject:
         raise ValueError('Missing identity')
     with transaction.atomic():
+        given = str(claims.get('given_name') or '').strip()[:150]
+        family = str(claims.get('family_name') or '').strip()[:150]
+        email = str(claims.get('email') or '').strip().lower()
+        first = given or email_prefix_name(email)
         identity = GoogleIdentity.objects.select_related('user').filter(subject=subject).first()
         if identity:
             user = identity.user
         else:
-            email = claims.get('email', '').strip().lower()
             verified = claims.get('email_verified') is True
             matches = list(get_user_model().objects.select_for_update().filter(email__iexact=email)[:2]) if verified and email else []
             if len(matches) > 1:
@@ -105,11 +109,20 @@ def resolve_identity(claims):
                 user = get_user_model().objects.create_user(
                     username='google_' + secrets.token_hex(16),
                     email=email if verified else '', password=None,
-                    first_name=str(claims.get('given_name', ''))[:150],
+                    first_name=first, last_name=family,
                 )
             GoogleIdentity.objects.create(subject=subject, user=user)
         if not user.is_active:
             raise ValueError('Inactive account')
+        fields = []
+        if not user.first_name and first:
+            user.first_name = first
+            fields.append('first_name')
+        if not user.last_name and family:
+            user.last_name = family
+            fields.append('last_name')
+        if fields:
+            user.save(update_fields=fields)
         return user
 
 

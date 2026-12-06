@@ -2088,3 +2088,16 @@ body {
 
 /* Chart legends: keep the point markers small */
 .analytics-chart-frame { min-height: 220px; }
+/* Profile and shared responsive layout repairs. */
+.profile-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.profile-card{min-width:0}.profile-card:first-child{grid-column:1/-1}.profile-card .panel-h h1,.profile-card .panel-h h2{font:inherit;margin:0}
+.profile-card .panel-body{min-width:0}.profile-identity{overflow-wrap:anywhere;margin:0}.profile-identity span{color:var(--text-2)}
+.profile-badge{display:inline-flex;padding:5px 10px;border-radius:999px;background:var(--hover);color:var(--text-2);font-size:12px;font-weight:600}.profile-badge.is-connected{background:var(--ok-wash);color:var(--ok-text)}
+.profile-field{display:grid;gap:6px;margin-bottom:16px;min-width:0}.profile-field label{font-weight:600;font-size:13px}.profile-field input{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)}.profile-help{overflow-wrap:anywhere;color:var(--text-2);font-size:12px}.profile-help ul{padding-left:18px}
+.admin-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.admin-profile{min-width:0}.main-content,.app-main{min-width:0}.panel,.panel-body{min-width:0}
+@media(max-width:767px){.profile-layout{grid-template-columns:minmax(0,1fr)}.profile-card:first-child{grid-column:auto}.main-content{overflow-x:clip}}
+@media(max-width:480px){.profile-layout{gap:12px}.profile-card .panel-body{padding:16px}.header-actions{min-width:0;flex-wrap:wrap}}
+
+.auth-card{min-width:0;max-width:min(420px,100%);box-sizing:border-box}.auth-card form{min-width:0}.auth-card input{max-width:100%;box-sizing:border-box}.auth-google-button{display:flex;width:100%;min-height:44px;align-items:center;justify-content:center;margin:0 0 18px;box-sizing:border-box;text-align:center}
+.dash-hero{min-width:0;flex-wrap:wrap}.dash-greeting{overflow-wrap:anywhere}.dash-action>span:nth-child(2){min-width:0}.dash-layout>*{min-width:0}.settings-layout>*{min-width:0}
+.certificate-generate-layout>*{min-width:0}.contact-page-actions>*{max-width:100%}.ui-modal-dialog{max-width:calc(100vw - 24px)}

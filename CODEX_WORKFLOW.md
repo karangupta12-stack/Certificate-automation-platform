@@ -67,3 +67,12 @@ Status: Phases 1, 2 and 3 are COMPLETE, including single-step Google login and u
 - `manage.py check --deploy` was run without reading `.env`. Initial local-profile warnings identified missing HTTPS settings and the old weak test secret. Rechecking with the HTTPS profile and generated test secret leaves only W005 (HSTS include-subdomains) and W021 (HSTS preload). These deployment-policy warnings are intentionally retained: enabling them requires confirmation that the real domain and all relevant subdomains support HTTPS. Actual production secrets, reverse-proxy behavior and live Google consent were not inspected or exercised.
 - Reviewed changed code for secrets, authentication boundaries and user ownership: authenticated actions retain login/DRF permission checks; OAuth identity callbacks are public intentionally and enforce session-bound, expiring, single-use state, nonce and PKCE; MailSettings writes are owner-scoped; toast content is escaped in templates and inserted via textContent. No unresolved High/Medium issue was identified in this scoped review.
 - `.env` was never read, printed, modified or staged. Nothing was pushed. STOP for final user approval.
+
+
+## Profile and display-name follow-up ? COMPLETE
+
+- Google identity creation now saves given and family names; a missing given name uses a readable email prefix. Later Google sign-ins fill blank names without overwriting existing profile edits. A shared `friendly_name` filter hides generated `google_<hex>` usernames in the sidebar, dashboard greeting and Profile.
+- `/profile/` shows email and Google connection status, edits names, and uses Django password validation for set-password or change-password as appropriate. Successful updates preserve the session and use the shared toast system; validation errors also appear in toasts.
+- Reviewed base, dashboard, auth, settings, compose, contacts and certificate layouts and shared CSS. Removed the hardcoded dashboard greeting, aligned Google auth buttons, and constrained profile/cards/modals and narrow-screen content to avoid overflow. Existing OAuth buttons and toast integration remain in place.
+- Verification with isolated settings (dotenv disabled): `manage.py check` passed; `manage.py test --noinput` passed all 139 tests. Requested Bandit scan found 0 High, 0 Medium, 13 Low findings, matching the prior audit's reviewed low-severity items. No live Google session or production database was used.
+- `.env` was not read, changed or staged. No push was run.

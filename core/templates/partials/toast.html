@@ -16,6 +16,7 @@
 {% for err in errors %}<span data-toast-type="error">{{ err }}</span>{% endfor %}
 {% include 'partials/toast_form_errors.html' with toast_form=form %}
 {% include 'partials/toast_form_errors.html' with toast_form=password_form %}
+{% include 'partials/toast_form_errors.html' with toast_form=name_form %}
 </div>
 <script>
 (function () {
